@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from .mail_client import ItuMailClient
     from .moodle_client import MoodleClient
     from .obs_client import ObsClient, ObsPublicClient
+    from .pool_account import PhysicsPoolClient
     from .pool_client import PoolSiteClient
     from .hocametre import HocametreClient
     from .public_client import ItuPublicClient
@@ -71,6 +72,7 @@ class AppBase:
         self._proquest: ProQuestClient | None = None
         self._moodle: MoodleClient | None = None
         self._pool: PoolSiteClient | None = None
+        self._physics_pool: PhysicsPoolClient | None = None
         self._hocametre: HocametreClient | None = None
         self._mail: ItuMailClient | None = None
         self._archive: ItuArchiveClient | None = None
@@ -186,6 +188,24 @@ class AppBase:
         return self._pool
 
     @property
+    def physics_pool(self) -> PhysicsPoolClient:
+        if self._physics_pool is None:
+            with self._client_lock:
+                if self._physics_pool is None:
+                    self._physics_pool = server_namespace().PhysicsPoolClient(student_number=self._student_number)
+        return self._physics_pool
+
+    def _student_number(self) -> str:
+        """The configured student number, else the one on the student's OBS record."""
+        configured = (os.getenv("NINOVA_OBS_STUDENT_NUMBER") or "").strip()
+        if configured:
+            return configured
+        programs = self.obs.list_programs().get("ogrenciProgramBilgiListesi") or []
+        numbers = {str(item.get("ogrenciNo") or "").strip() for item in programs if isinstance(item, dict)} - {""}
+        # More than one is ambiguous; the caller then asks for the setting.
+        return numbers.pop() if len(numbers) == 1 else ""
+
+    @property
     def hocametre(self) -> HocametreClient:
         if self._hocametre is None:
             with self._client_lock:
@@ -233,6 +253,8 @@ class AppBase:
             self._moodle._cache.clear()
         if self._pool is not None:
             self._pool._cache.clear()
+        if self._physics_pool is not None:
+            self._physics_pool._cache.clear()
         if self._hocametre is not None:
             self._hocametre._cache.clear()
         if self._archive is not None:

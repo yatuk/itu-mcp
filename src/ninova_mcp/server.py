@@ -47,6 +47,7 @@ from .env import load_ninova_env
 from .library_client import LibraryClient
 from .library_databases import LibraryDatabasesClient
 from .moodle_client import MoodleClient
+from .pool_account import PhysicsPoolClient
 from .pool_client import PoolSiteClient
 from .hocametre import HocametreClient
 from .mail_client import ItuMailClient
@@ -86,6 +87,7 @@ __all__ = [
     "LibraryClient",
     "LibraryDatabasesClient",
     "MoodleClient",
+    "PhysicsPoolClient",
     "PoolSiteClient",
     "HocametreClient",
     "MAIL_TOOL_NAMES",

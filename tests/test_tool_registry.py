@@ -66,6 +66,7 @@ EXPECTED_TOOL_GROUPS = {
         "moodle_read_resource",
         "pool_list_documents",
         "pool_read_document",
+        "pool_get_physics_record",
     ),
     "hocametre": (
         "hocametre_search_instructors",

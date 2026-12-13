@@ -1,7 +1,8 @@
 """Tools for İTÜ Moodle and the FIZ/KIM/MAT pool course sites.
 
 Both are read-only. Moodle needs the same İTÜ username and password as
-Ninova; the pool sites are public. The tool methods live in a mixin and their
+Ninova; the pool sites are public, except for the student area of the physics
+site, which takes the İTÜ username and student number. The tool methods live in a mixin and their
 MCP metadata in ``MOODLE_TOOLS``, so ``app.py`` and ``tool_registry.py`` only
 wire them in.
 """
@@ -12,6 +13,7 @@ import os
 from typing import Any
 
 from .moodle_client import COURSE_CLASSIFICATIONS, MoodleClient
+from .pool_account import SECTIONS, PhysicsPoolClient
 from .pool_client import PoolSiteClient
 from .text_extract import DEFAULT_MAX_CHARS, extract_text_from_bytes
 
@@ -24,6 +26,7 @@ class MoodleToolsMixin:
 
     moodle: MoodleClient
     pool: PoolSiteClient
+    physics_pool: PhysicsPoolClient
 
     def moodle_list_courses(self, classification: str = "all") -> dict[str, Any]:
         """List the courses the student is enrolled in on İTÜ Moodle."""
@@ -65,6 +68,10 @@ class MoodleToolsMixin:
     def pool_read_document(self, url: str, max_chars: int = 20000) -> dict[str, Any]:
         """Read the text of one pool site document returned by pool_list_documents."""
         return self.pool.read_document(url, max_chars=max_chars)
+
+    def pool_get_physics_record(self, section: str = "attendance") -> dict[str, Any]:
+        """Read one page of the student's own record on the physics pool site."""
+        return {"section": section, **self.physics_pool.get(section), "untrusted_external_content": True}
 
 
 MOODLE_TOOLS: list[dict[str, Any]] = [
@@ -184,6 +191,26 @@ MOODLE_TOOLS: list[dict[str, Any]] = [
                 "max_chars": _MAX_CHARS,
             },
             "required": ["url"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "pool_get_physics_record",
+        "title": "Physics Pool: Student Record",
+        "description": (
+            "Read the student's own record for FIZ courses on fizikhavuz.itu.edu.tr, signed in with "
+            "their İTÜ username and student number. section: attendance (each lecture's attendance, "
+            "quiz grades out of 1 and the attendance rules), exam_results (score, net, booklet and "
+            "every marked answer with the key), exam_hall (campus, building, hall, date and time of "
+            "upcoming or past exams), resources (suggested problems and past exams as PDF; pass a url "
+            "to pool_read_document) or objections. Always the configured student, never someone "
+            "else. Read only: it cannot file an objection. Pool course exams and quizzes are often "
+            "published here and not in Ninova or OBS, so check it for FIZ grades and attendance. "
+            "The student number comes from OBS, or NINOVA_OBS_STUDENT_NUMBER when set."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {"section": {"type": "string", "enum": list(SECTIONS), "default": "attendance"}},
             "additionalProperties": False,
         },
     },

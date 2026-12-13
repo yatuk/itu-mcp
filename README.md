@@ -61,6 +61,7 @@ The rest of this page is in Turkish. Setup: [3 adımda kur](#3-adımda-kur). Ful
 | "Ödevim için uyku ve akademik başarı üzerine makale bul" | Makale indeksi, kütüphane veritabanları |
 | "Okunmamış maillerimi özetle" | İTÜ Mail |
 | "FIZ 102E izlencesini ve duyurularını oku" | Moodle ve havuz siteleri |
+| "Fizik yoklamam ve kısa sınav notlarım nasıl?" | Fizik havuz sitesi (fizikhavuz) |
 | "Bu şubede yer açılınca haberim olsun" | Kontenjan takibi |
 | "Ders programımı telefonumun takvimine ekle" | Takvim dosyası (.ics) |
 

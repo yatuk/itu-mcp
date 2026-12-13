@@ -1,5 +1,15 @@
 # Changelog
 
+## Yayınlanmamış
+
+### Yeni araçlar
+
+- **`pool_get_physics_record`:** Fizik havuz sitesinin (fizikhavuz) öğrenci sayfaları: yoklama ve kısa
+  sınav notları, sınav sonucu ve cevaplar, sınav salonu, önerilen sorular ve çıkmış sınavlar, itirazlar.
+  Site İTÜ kullanıcı adı ve öğrenci numarası ister. Kullanıcı adı `NINOVA_USERNAME`'den, numara
+  OBS'den (ya da `NINOVA_OBS_STUDENT_NUMBER`) gelir, yeni ayar gerekmez. Yalnızca kendi kaydın okunur,
+  numara sonuçlarda ve hatalarda görünmez, itiraz gönderilmez
+
 ## v1.5.0
 
 ### Yeni araçlar
