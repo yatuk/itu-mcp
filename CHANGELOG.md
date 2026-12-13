@@ -1,6 +1,6 @@
 # Changelog
 
-## Yayınlanmamış
+## v1.6.0
 
 ### Yeni araçlar
 
