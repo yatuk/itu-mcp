@@ -393,7 +393,7 @@ class ItuMailClientTests(unittest.TestCase):
     def test_missing_credentials_fail_before_network_access(self) -> None:
         fake = FakeImap()
         factory = FakeFactory(fake)
-        with patch.dict(os.environ, {}, clear=True):
+        with patch.dict(os.environ, {"NINOVA_KEYRING": "0"}, clear=True):
             client = ItuMailClient(username="", password="", imap_factory=factory)
             with self.assertRaises(ItuMailAuthError):
                 client.status()
