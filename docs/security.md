@@ -104,11 +104,11 @@ run your own copy of the data.
 ### Sending mail
 
 The assistant that writes a mail also reads mail from strangers, and a message can try to
-make it send something. Writing is therefore off until the operator sets
-`NINOVA_MAIL_WRITES=1`. `mail_send` then needs a preview, a code bound to the exact message,
-and the user's answer in the client's dialog when the client has one. A client without
-elicitation relies on its own tool approval prompt: do not set `mail_send` to always allow,
-or set `NINOVA_REQUIRE_ELICITATION=1`. The password is sent only to `smtp.itu.edu.tr`.
+make it send something. `mail_send` therefore needs a preview, a code bound to the exact
+message, and the user's answer in the client's dialog when the client has one. A client
+without elicitation relies on its own tool approval prompt, so do not set `mail_send` to
+always allow there. `NINOVA_REQUIRE_ELICITATION=1` refuses to send without a dialog, and
+`NINOVA_MAIL_WRITES=0` switches writing off completely. The password is sent only to `smtp.itu.edu.tr`.
 
 ### Other third-party services
 

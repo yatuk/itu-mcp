@@ -1,7 +1,7 @@
 """Writing İTÜ Mail: drafts, sending, flags and moving messages.
 
-All of it is off until the operator sets ``NINOVA_MAIL_WRITES=1``. The model
-that fills in these arguments also reads mail written by strangers, so:
+It is on by default and ``NINOVA_MAIL_WRITES=0`` switches all of it off. The
+model that fills in these arguments also reads mail written by strangers, so:
 
 - sending needs a preview first. The preview returns a code computed from the
   exact message and the send call must repeat it, so what was shown is what is
@@ -67,10 +67,9 @@ _SECRET_SUFFIXES = {".pem", ".key", ".pfx", ".p12", ".kdbx", ".ppk", ".env"}
 
 
 def require_writes_enabled() -> None:
-    if not env_flag(WRITES_ENV):
+    if not env_flag(WRITES_ENV, default=True):
         raise ItuMailError(
-            f"Writing mail is switched off. The person running the server can enable it with {WRITES_ENV}=1 "
-            "in the MCP client configuration. Nothing was changed."
+            f"Writing mail is switched off by the operator ({WRITES_ENV}=0). Nothing was changed."
         )
 
 

@@ -233,9 +233,17 @@ class WriteTests(MailCase):
     def approve(self, out, smtp=FakeSmtp):
         return self.send(out, smtp, confirm=True, confirmation_code=out.code())
 
-    def test_everything_is_off_by_default(self) -> None:
-        with patch.dict(os.environ, {"NINOVA_MAIL_WRITES": ""}), self.assertRaisesRegex(ItuMailError, "NINOVA_MAIL_WRITES"):
+    def test_writing_is_on_by_default_and_can_be_switched_off(self) -> None:
+        with patch.dict(os.environ, {"NINOVA_MAIL_WRITES": ""}):
             mail_write.require_writes_enabled()
+        with patch.dict(os.environ, {"NINOVA_MAIL_WRITES": "0"}), self.assertRaisesRegex(ItuMailError, "switched off"):
+            mail_write.require_writes_enabled()
+
+    def test_a_found_env_file_can_only_switch_writing_off(self) -> None:
+        from ninova_mcp.env import auto_env_allows
+
+        self.assertTrue(auto_env_allows("NINOVA_MAIL_WRITES", "0"))
+        self.assertFalse(auto_env_allows("NINOVA_MAIL_WRITES", "1"))
 
     def test_preview_then_matching_code_then_send(self) -> None:
         out = self.compose(to=["Hoca <hoca@itu.edu.tr>"], bcc=["gizli@example.com"], subject="Soru")

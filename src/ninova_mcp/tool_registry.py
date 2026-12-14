@@ -37,7 +37,7 @@ MAIL_TOOL_NAMES = {
     "mail_send",
     "mail_update",
 }
-# Off by default (NINOVA_MAIL_WRITES) and never offered by the remote server.
+# Switched off with NINOVA_MAIL_WRITES=0 and never offered by the remote server.
 MAIL_WRITE_TOOL_NAMES = {"mail_save_draft", "mail_send", "mail_update"}
 OBS_REGISTRATION_WRITE_TOOL_NAMES = {"obs_save_registration_draft"}
 REMOTE_EXCLUDED_TOOLS = {

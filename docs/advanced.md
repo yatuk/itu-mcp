@@ -485,11 +485,11 @@ server-to-client stream open.
   back to the oldest message on the server and pages with `next_offset`.
 - `mail_get_thread`: a whole conversation, received and sent messages together.
 
-### Writing mail (off by default)
+### Writing mail
 
-`NINOVA_MAIL_WRITES=1` enables three tools. Set it in the MCP client configuration or in a
-file named with `NINOVA_ENV_FILE`; an auto-discovered `.env` cannot turn it on. They are
-never offered by the remote HTTP server. `NINOVA_MAIL_DISPLAY_NAME` sets the sender name.
+Three tools change the mailbox. They are on by default; `NINOVA_MAIL_WRITES=0` switches them
+off. They are never offered by the remote HTTP server. `NINOVA_MAIL_DISPLAY_NAME` sets the
+sender name.
 
 - `mail_save_draft`: saves a new message, reply or forward in Drafts. Nothing is sent.
 - `mail_send`: the first call returns a preview and a `confirmation_code` computed from the

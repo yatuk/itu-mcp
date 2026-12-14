@@ -82,6 +82,7 @@ AUTO_ENV_SAFE_KEYS: frozenset[str] = frozenset(
 # only. The predicate says whether a value is the stricter one.
 AUTO_ENV_RESTRICT_ONLY_KEYS: dict[str, Callable[[str], bool]] = {
     "NINOVA_ALLOW_UPLOADS": _is_off,
+    "NINOVA_MAIL_WRITES": _is_off,
     "NINOVA_REQUIRE_ELICITATION": _is_on,
     "NINOVA_REMOTE_REQUIRE_API_KEY": _is_on,
     "NINOVA_REMOTE_PROTECT_ALL": _is_on,
@@ -111,7 +112,6 @@ AUTO_ENV_BLOCKED_KEYS: frozenset[str] = frozenset(
         "NINOVA_ENV_FILE",
         # Account writes.
         "NINOVA_OBS_REGISTRATION_WRITES",
-        "NINOVA_MAIL_WRITES",
         # Signing in to a licensed third-party platform with the library account.
         "NINOVA_PROQUEST_ENABLE",
         "NINOVA_PROQUEST_DAILY_SEARCHES",
