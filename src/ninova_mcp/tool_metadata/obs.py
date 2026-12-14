@@ -254,4 +254,53 @@ OBS_TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "get_attendance_overview",
+        "title": "Attendance Allowance Overview",
+        "description": (
+            "Show for every registered course how many hours were missed and how many can still be missed, "
+            "the riskiest first. Joins the OBS record with the length of the term from the Ninova grid, and adds "
+            "the physics pool site's own record and its minimum-lecture rule for FIZ courses. Use it for 'how "
+            "many absences do I have left' and 'can I skip this class'. Each course has a ready Turkish "
+            "summary and risk (critical, warning, ok, unknown). unknown means no attendance was entered, not "
+            "zero absences. The limit is an assumption (max_absence_ratio, 30% of the term): say so. For the "
+            "session-by-session record of one course use obs_get_attendance."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "max_absence_ratio": {
+                    "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "default": 0.30,
+                    "description": "Share of the term's hours that may be missed; change it when the course has another rule.",
+                },
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "get_week_overview",
+        "title": "Week Overview",
+        "description": (
+            "One dated list of what is coming: Ninova deadlines, Moodle events, OBS final exams, physics pool "
+            "exams and quizzes, plus attendance risks and important recent mail. Use it for 'what do I have "
+            "this week' and weekly summaries instead of calling each source. items is sorted by date and "
+            "carries days_left; next_exams_after_window names the next exams beyond it. sources says for each "
+            "system whether it was read: an error there means unknown, never 'nothing is due'. "
+            "important_mail is picked by subject and sender with a reason; it can miss mail. Midterms of "
+            "other courses are only known when they appear in Ninova, Moodle or mail."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "days": {"type": "integer", "minimum": 1, "maximum": 60, "default": 7},
+                "mail_days": {
+                    "type": "integer", "minimum": 1, "maximum": 60, "default": 7,
+                    "description": "How many past days of mail to look through.",
+                },
+                "include_attendance": {"type": "boolean", "default": True},
+                "include_mail": {"type": "boolean", "default": True},
+            },
+            "additionalProperties": False,
+        },
+    },
 ]

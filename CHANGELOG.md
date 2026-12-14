@@ -13,9 +13,18 @@
   `mail_update` okundu, yıldız, taşıma ve çöpe atma yapar, kalıcı silme yoktur. Kapatmak için
   `NINOVA_MAIL_WRITES=0`. Uzak sunucuda sunulmaz
 - **`get_course_equivalences`:** OBS'nin resmi ders denklik tablosu. Giriş gerekmez
+- **`get_week_overview`:** önümüzdeki günler tek listede. Ninova teslimleri, Moodle, finaller, fizik havuz
+  sınav ve kısa sınavları, devamsızlık riski ve önemli mailler. Okunamayan kaynağı ayrıca söyler.
+  `weekly_briefing` akışı da artık bunu kullanıyor
+- **`get_attendance_overview`:** her derste kaç saat devamsızlık hakkı kaldığı. OBS kaydını Ninova'daki
+  dönem toplamıyla birleştirir, fizikte havuz sitesinin en az ders şartını da gösterir
 
 ### İyileştirmeler
 
+- GANO simülasyonu, not dışa aktarma ve kalan ders planı artık OBS'nin resmi denklik tablosuna bakıyor.
+  Tablo okunamazsa eskisi gibi ad ve krediye göre eşliyor
+- `itu-mcp connect` Codex (ChatGPT masaüstü dahil), VS Code/GitHub Copilot ve Google Antigravity'yi de bağlıyor
+- Moodle takvimi 50'den yüksek sınırla istendiğinde hata veriyordu, düzeltildi
 - Mail ekleri: PDF ve görsellerin yanında DOCX, PPTX, TXT, CSV ve MD de okunuyor
 
 ## v1.6.0

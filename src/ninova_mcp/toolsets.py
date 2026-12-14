@@ -92,6 +92,8 @@ TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
             "obs_list_registered_courses",
             "obs_get_course_grades",
             "obs_get_attendance",
+            "get_attendance_overview",
+            "get_week_overview",
             "obs_get_schedule",
             "obs_get_graduation_remaining",
             "obs_download_transcript",

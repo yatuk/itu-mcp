@@ -48,6 +48,8 @@ REMOTE_EXCLUDED_TOOLS = {
     "get_assignment_upload_slots",
     "read_resource_text",
     "moodle_read_resource",
+    # Includes mail, which the remote server offers only with its own opt-in.
+    "get_week_overview",
     # Signs in to a licensed third-party platform with the library password;
     # the licence is for the student's own research, so it stays local.
     "proquest_search",
@@ -78,6 +80,7 @@ STATEFUL_TOOL_NAMES = {
     "refresh_session",
     "sync_all_courses",
     "get_upcoming_deadlines",
+    "get_week_overview",
     "download_resource",
     "snapshot_page",
     "obs_download_transcript",

@@ -219,7 +219,7 @@ class TableExportToolsMixin:
                 "so the retake decisions were checked against the current official GPA only."
             )
         record = rebuild_record(_graduation_info(graduation), status)
-        pairs = _equivalence_candidates(record.attempts)[:_MAX_EQUIVALENCE_CANDIDATES]
+        pairs = _equivalence_candidates(record.attempts, self._official_equivalences())[:_MAX_EQUIVALENCE_CANDIDATES]
         groups, _applied, check = _choose_equivalences(
             record.attempts, pairs, record.official_terms, record.official_gpa,
         )

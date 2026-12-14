@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from .mail_client import ItuMailClient
     from .moodle_client import MoodleClient
     from .obs_client import ObsClient, ObsPublicClient
+    from .official_equivalences import OfficialEquivalences
     from .pool_account import PhysicsPoolClient
     from .pool_client import PoolSiteClient
     from .hocametre import HocametreClient
@@ -194,6 +195,12 @@ class AppBase:
                 if self._physics_pool is None:
                     self._physics_pool = server_namespace().PhysicsPoolClient(student_number=self._student_number)
         return self._physics_pool
+
+    def _official_equivalences(self) -> OfficialEquivalences:
+        """The equivalence table of the student's program; nothing is read until it is asked."""
+        from .official_equivalences import OfficialEquivalences, load_student_table
+
+        return OfficialEquivalences(lambda: load_student_table(self.obs, lambda: self.obs_public))
 
     def _student_number(self) -> str:
         """The configured student number, else the one on the student's OBS record."""

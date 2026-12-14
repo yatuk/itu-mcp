@@ -376,7 +376,8 @@ class MoodleClient:
 
     def get_upcoming_events(self, days: int = 30, limit: int = 25) -> dict[str, Any]:
         days = max(1, min(int(days), 365))
-        limit = max(1, min(int(limit), 100))
+        # Moodle refuses a higher limit with an error.
+        limit = max(1, min(int(limit), 50))
         now = int(time.time())
         data = self._ajax(
             "core_calendar_get_action_events_by_timesort",

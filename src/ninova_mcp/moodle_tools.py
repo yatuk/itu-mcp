@@ -138,7 +138,7 @@ MOODLE_TOOLS: list[dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "days": {"type": "integer", "minimum": 1, "maximum": 365, "default": 30},
-                "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 25},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 25},
             },
             "additionalProperties": False,
         },

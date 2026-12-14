@@ -731,7 +731,8 @@ class PlanningToolsMixin:
         summary = summarize_graduation_plan(graduation)
         remaining = summary.get("remaining_required_courses") or []
         registered, registered_note = courses_in_progress(self.obs)
-        matches, other_registered = match_courses_in_progress(remaining, registered)
+        official = self._official_equivalences()
+        matches, other_registered = match_courses_in_progress(remaining, registered, official)
 
         in_progress: list[dict[str, Any]] = []
         plans: list[dict[str, Any]] = []
@@ -791,6 +792,7 @@ class PlanningToolsMixin:
             },
             "other_registered_courses": other_registered,
             "registered_courses_status": "unavailable" if registered_note else "read",
+            "equivalence_table": official.report(),
             "untrusted_external_content": True,
         }
         if registered_note:
@@ -897,13 +899,14 @@ def unmet_requirements(
 
 
 def match_courses_in_progress(
-    remaining: list[dict[str, Any]], registered: list[dict[str, Any]],
+    remaining: list[dict[str, Any]], registered: list[dict[str, Any]], official: Any = None,
 ) -> tuple[dict[int, dict[str, Any]], list[dict[str, Any]]]:
     """Pair remaining plan courses with the courses registered now.
 
     ``remaining`` are ``remaining_required_courses`` rows of the graduation
     summary; ``registered`` is what ``gpa_simulation._read_registered``
-    returns. A pair is the same course code, or the likely-equivalent rule of
+    returns. A pair is the same course code, two codes the official OBS
+    equivalence table lists together, or the likely-equivalent rule of
     the GPA simulation for a changed department code: the same normalized
     name and the same credit, with exactly one candidate on each side. When
     the registration carries no credit the name alone decides and the match
@@ -915,7 +918,10 @@ def match_courses_in_progress(
 
     def describe(course: dict[str, Any], basis: str, plan_code: Any) -> dict[str, Any]:
         match: dict[str, Any] = {"crn": ", ".join(course["crns"]) or None, "matched_by": basis}
-        if basis != "code":
+        if basis == "official_obs_table":
+            match["registered_as"] = course["code"]
+            match["match_note"] = f"OBS denklik tablosunda {course['code']}, plandaki {plan_code} yerine sayılıyor."
+        elif basis != "code":
             match["registered_as"] = course["code"]
             match["match_note"] = (
                 f"{plan_code} plandaki kodla kayıtlı değil; aynı adı"
@@ -942,17 +948,26 @@ def match_courses_in_progress(
             and (other["credit"] is None or _same(other["credit"], float(credit) if credit else None))
         ]
 
-    open_indexes = [index for index in range(len(remaining)) if index not in matches]
-    found = {index: candidates(remaining[index]) for index in open_indexes}
-    for index, options in found.items():
-        if len(options) != 1:
-            continue
-        other = options[0]
-        rivals = [i for i, rival_options in found.items() if any(o["key"] == other["key"] for o in rival_options)]
-        if len(rivals) == 1:
-            basis = "name_and_credit" if other["credit"] is not None else "name"
-            matches[index] = describe(other, basis, remaining[index].get("course_code"))
-            used.add(other["key"])
+    def listed(course: dict[str, Any]) -> list[dict[str, Any]]:
+        code = str(course.get("course_code") or "")
+        return [other for other in registered if other["key"] not in used and official.same(code, other["code"])]
+
+    def pair_up(options_for: Any, fixed_basis: str | None) -> None:
+        """Accept a pair only when neither side has another candidate."""
+        found = {i: options_for(remaining[i]) for i in range(len(remaining)) if i not in matches}
+        for index, options in found.items():
+            if len(options) != 1:
+                continue
+            other = options[0]
+            rivals = [i for i, others in found.items() if any(o["key"] == other["key"] for o in others)]
+            if len(rivals) == 1:
+                basis = fixed_basis or ("name_and_credit" if other["credit"] is not None else "name")
+                matches[index] = describe(other, basis, remaining[index].get("course_code"))
+                used.add(other["key"])
+
+    if official is not None:
+        pair_up(listed, "official_obs_table")
+    pair_up(candidates, None)
     others = [
         {"code": course["code"], "crn": ", ".join(course["crns"]) or None, "name": course["name"]}
         for course in registered if course["key"] not in used

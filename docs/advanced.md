@@ -560,6 +560,15 @@ the published tool set.
   default); it writes to disk, so like `download_resource`/`snapshot_page` it is not exposed
   by the remote HTTP transport
 
+### Combined views
+
+- `get_week_overview`: one dated list of Ninova deadlines, Moodle events, OBS finals, physics
+  pool exams and quizzes, with attendance risks and important recent mail. Each system is read
+  separately and `sources` names the ones that failed. Local stdio only, because it reads mail.
+- `get_attendance_overview`: missed and remaining hours per course. The limit is
+  `max_absence_ratio` (30% by default) of the whole term, whose length comes from the Ninova
+  grid. FIZ courses also show the pool site's own record and its minimum number of lectures.
+
 ### Portal and derived planning tools
 
 - `obs_get_campus_card` — balance and recent campus-card movements
@@ -812,8 +821,8 @@ User-invoked templates (the `/` menu in Claude Desktop). They are not triggered 
 model on its own — each one names a tool chain and restates the rules that are easy to
 misread in these tools' output.
 
-- `weekly_briefing(days="14")` — upcoming deadlines + recent activity; splits on
-  `is_fully_uploaded`
+- `weekly_briefing(days="14")`: deadline refresh, then `get_week_overview` and recent activity;
+  splits on `submitted` and reports sources that failed
 - `plan_next_term()` — `plan_remaining_courses` → eligibility → open sections → conflicts
 - `check_course_eligibility(course_code)` — forces `prerequisite_status`, `cross_check`
   and `archive_seasonality` to be reported together

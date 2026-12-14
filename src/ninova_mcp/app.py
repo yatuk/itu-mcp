@@ -20,6 +20,7 @@ from .app_library import LibraryToolsMixin
 from .app_mail import MailToolsMixin
 from .app_ninova import NinovaCourseToolsMixin
 from .app_obs import ObsRecordToolsMixin
+from .app_overview import OverviewToolsMixin
 from .app_planning import PlanningToolsMixin
 from .app_portal import PortalToolsMixin
 from .app_public import PublicCatalogToolsMixin
@@ -50,6 +51,7 @@ class NinovaMcpApp(
     PlanningToolsMixin,
     LibraryToolsMixin,
     MoodleToolsMixin,
+    OverviewToolsMixin,
     HocametreToolsMixin,
     ArchiveHistoryToolsMixin,
     GpaSimulationToolsMixin,

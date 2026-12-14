@@ -20,6 +20,9 @@ MESSAGES: dict[str, tuple[str, str]] = {
     "client_claude-desktop": ("Claude Desktop", "Claude Desktop"),
     "client_claude-code": ("Claude Code", "Claude Code"),
     "client_cursor": ("Cursor", "Cursor"),
+    "client_codex": ("Codex ve ChatGPT masaüstü", "Codex and ChatGPT desktop"),
+    "client_copilot": ("VS Code ve GitHub Copilot", "VS Code and GitHub Copilot"),
+    "client_antigravity": ("Google Antigravity", "Google Antigravity"),
     "source_environment": ("ortam değişkenleri", "environment variables"),
     "source_env_file": (".env dosyası", ".env file"),
     "source_keychain": ("işletim sistemi anahtar zinciri", "operating system keychain"),
@@ -134,8 +137,8 @@ MESSAGES: dict[str, tuple[str, str]] = {
     "connect_created": ("{client}: eklendi (yeni dosya) -> {path}", "{client}: added (new file) -> {path}"),
     "connect_updated": ("{client}: eklendi -> {path}", "{client}: added -> {path}"),
     "connect_code_updated": (
-        "{client}: `claude mcp add` ile eklendi.",
-        "{client}: added with `claude mcp add`.",
+        "{client}: `{program} mcp add` ile eklendi.",
+        "{client}: added with `{program} mcp add`.",
     ),
     "connect_backup": ("  yedek: {path}", "  backup: {path}"),
     "connect_backup_password": (
@@ -184,18 +187,18 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "itu-mcp connect {target}",
     ),
     "connect_manual": (
-        "{client}: `claude` komutu PATH üzerinde bulunamadı. Şunu kendiniz çalıştırın:",
-        "{client}: the `claude` command is not on PATH. Run this yourself:",
+        "{client}: `{program}` komutu PATH üzerinde bulunamadı. Şunu kendiniz çalıştırın:",
+        "{client}: the `{program}` command is not on PATH. Run this yourself:",
     ),
     "connect_exists_different": (
         "{client}: farklı bir `itu` kaydı zaten var. Değiştirmek için önce "
-        "`claude mcp remove itu --scope user`, sonra:",
+        "`{remove}`, sonra:",
         "{client}: a different `itu` entry already exists. To replace it, first run "
-        "`claude mcp remove itu --scope user`, then:",
+        "`{remove}`, then:",
     ),
     "connect_failed": (
-        "{client}: `claude mcp add` başarısız oldu. Şunu kendiniz çalıştırın:",
-        "{client}: `claude mcp add` failed. Run this yourself:",
+        "{client}: `{program} mcp add` başarısız oldu. Şunu kendiniz çalıştırın:",
+        "{client}: `{program} mcp add` failed. Run this yourself:",
     ),
     "connect_need_setup": (
         "Not: kayıtlı kullanıcı adı ve şifre bulunamadı. Önce: itu-mcp setup",
@@ -290,8 +293,8 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "itu-mcp setup, then itu-mcp connect",
     ),
     "doc_config_invalid": (
-        "{client}: ayar dosyası geçerli JSON değil ({path})",
-        "{client}: the config file is not valid JSON ({path})",
+        "{client}: ayar dosyası okunamıyor, biçimi bozuk ({path})",
+        "{client}: the config file could not be parsed ({path})",
     ),
     "doc_config_invalid_fix": (
         "dosyayı bir metin düzenleyicide düzeltin (yedeğiniz varsa geri alın)",

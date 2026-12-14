@@ -129,10 +129,11 @@ def run_setup(lang: str, *, verify: bool = True, assume_yes: bool = False) -> in
 def _report(lang: str, result: client_config.ConnectResult, target: str) -> None:
     label = t(lang, f"client_{result.client}")
     status = result.status
-    is_code = result.client == client_config.CLIENT_CODE
+    program = client_config.COMMAND_CLIENTS.get(result.client)
+    is_code = program is not None
     if status in (client_config.CREATED, client_config.UPDATED):
         if is_code:
-            print(t(lang, "connect_code_updated", client=label))
+            print(t(lang, "connect_code_updated", client=label, program=program))
             return
         print(t(lang, f"connect_{status}", client=label, path=result.path))
         if result.backup is not None:
@@ -154,8 +155,9 @@ def _report(lang: str, result: client_config.ConnectResult, target: str) -> None
         print(result.manual)
     elif status == client_config.PASSWORD_KEPT:
         print(t(lang, "connect_password_kept", client=label, target=target))
-    else:  # MANUAL, EXISTS_DIFFERENT, FAILED: Claude Code only
-        print(t(lang, f"connect_{status}", client=label))
+    else:  # MANUAL, EXISTS_DIFFERENT, FAILED: command clients only
+        remove = client_config.REMOVE_COMMANDS.get(result.client, "")
+        print(t(lang, f"connect_{status}", client=label, program=program, remove=remove))
         print("  " + result.manual)
 
 
@@ -196,8 +198,8 @@ def run_connect(
             print(t(lang, "connect_not_found", client=label))
             continue
         handled += 1
-        if client == client_config.CLIENT_CODE:
-            result = client_config.register_claude_code(command, args, dry_run=dry_run)
+        if client in client_config.COMMAND_CLIENTS:
+            result = client_config.register_with_command(client, command, args, dry_run=dry_run)
         else:
             state = client_config.read_state(client)
             replace = bool(

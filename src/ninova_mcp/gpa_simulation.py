@@ -14,7 +14,9 @@ The model:
 - "Same course" is the same normalized code, or an inferred equivalent: a
   failed attempt followed by a later attempt under another code with the same
   normalized name and the same credit. An inferred equivalence between past
-  attempts is applied only when the official cumulative series needs it.
+  attempts is applied only when the official cumulative series needs it. With
+  ``official`` the OBS equivalence table is asked first, and it also covers
+  courses whose name or credit changed together with the code.
 - A plan row can carry two credit values (``kredisi`` and ``sayilanKredi``).
   The official term average of that row's term decides which one is the GPA
   weight. When it cannot decide, the result is given as a range.
@@ -47,6 +49,7 @@ from .gpa_common import finite_number as _number
 from .gpa_common import reproduces_official as _matches
 from .gpa_common import round_average as _round2
 from .grading import FAILING_GRADES
+from .official_equivalences import OfficialEquivalences
 
 GRADED = COUNTED_GRADES
 UNGRADED = UNCOUNTED_GRADES
@@ -476,29 +479,40 @@ def rebuild_record(info: dict[str, Any], registration_status: Any) -> _Record:
         attempts, plan_credits, warnings, official_gpa, official_terms, credit_choices, undecided, combinations)
 
 
-def _equivalence_candidates(attempts: list[_Attempt]) -> list[tuple[_Attempt, _Attempt]]:
-    """(failed attempt, later attempt under another code) with the same name and credit."""
+def _equivalence_candidates(
+    attempts: list[_Attempt], official: OfficialEquivalences | None = None,
+) -> list[tuple[_Attempt, _Attempt]]:
+    """(failed attempt, later attempt under another code) that can be one course.
+
+    Either the official OBS table lists the two codes together, or they share
+    name and credit. Pairs from the table come first.
+    """
     graded: dict[str, list[_Attempt]] = {}
     for attempt in attempts:
         if attempt.coefficient is not None and attempt.credit is not None:
             graded.setdefault(attempt.key, []).append(attempt)
+    listed: list[tuple[_Attempt, _Attempt]] = []
     pairs: list[tuple[_Attempt, _Attempt]] = []
     for key, own in graded.items():
         last = own[-1]
         name = _name_key(last.name)
-        if last.grade not in _FAILING or last.source != "unused" or not name:
+        if last.grade not in _FAILING or last.source != "unused":
             continue
         for other_key, others in graded.items():
             if other_key == key:
                 continue
+            after = [a for a in others if a.term_key > last.term_key]
+            if after and official is not None and official.same(last.code, after[0].code):
+                listed.append((last, after[0]))
+                continue
             later = [
-                a for a in others
-                if a.term_key > last.term_key and _name_key(a.name) == name
+                a for a in after
+                if name and _name_key(a.name) == name
                 and any(_same(value, last.credit) for value in (a.credit, a.alt_credit, a.other_credit))
             ]
             if later:
                 pairs.append((last, later[0]))
-    return pairs
+    return listed + pairs
 
 
 def _check(
@@ -575,6 +589,7 @@ def _project(
     attempts: list[_Attempt], groups: dict[str, str], courses: list[dict[str, Any]],
     grades: dict[str, str], extras: list[dict[str, Any]],
     plan_credits: dict[str, set[float]], term: str | None,
+    official: OfficialEquivalences | None = None,
 ) -> dict[str, Any]:
     """Apply the projected grades on top of the record."""
     groups = dict(groups)
@@ -609,7 +624,29 @@ def _project(
         root = _root(groups, key)
         old = state.get(root)
         known = course["credit"] if course["credit"] is not None else _unique_credit(plan_credits, key)
-        if old is None:
+        listed = [
+            a for a in state.values()
+            if a.key != key and a.term_key < term_key and official.same(a.code, course["code"])
+        ] if old is None and official is not None else []
+        if len(listed) == 1:
+            old = listed[0]
+            root = _root(groups, old.key)
+            groups[key] = root
+            equivalences.append({
+                "old_code": old.code, "old_grade": old.grade, "old_term": old.term or None,
+                "new_code": course["code"], "new_term": term, "name": old.name, "credit": old.credit,
+                "basis": "official_obs_table", "verified_by_official_series": False,
+                "evidence": (
+                    f"The official OBS equivalence table of the program lists {course['code']} and {old.code} "
+                    "as the same plan course."
+                ),
+            })
+        elif len(listed) > 1:
+            warnings.append(
+                f"equivalence_ambiguous: the OBS table lists {course['code']} with more than one course of the "
+                f"record ({', '.join(a.code for a in listed)}); it was counted as a new course."
+            )
+        elif old is None:
             named = [
                 a for a in state.values()
                 if a.grade in _FAILING and a.key != key and a.term_key < term_key
@@ -776,6 +813,7 @@ def uniform_grade_for_target(
     attempts: list[_Attempt], groups: dict[str, str], courses: list[dict[str, Any]],
     fixed: dict[str, str], extras: list[dict[str, Any]],
     plan_credits: dict[str, set[float]], term: str | None,
+    official: OfficialEquivalences | None = None,
 ) -> dict[str, Any]:
     """The lowest single grade that reaches ``target`` in the registered courses.
 
@@ -797,7 +835,7 @@ def uniform_grade_for_target(
         grades = dict(fixed)
         if grade is not None:
             grades.update({course["key"]: grade for course in varied})
-        return _project(attempts, groups, courses, grades, extras, plan_credits, term)
+        return _project(attempts, groups, courses, grades, extras, plan_credits, term, official)
 
     if not varied:
         result["maximum_reachable_gpa"] = _round2(_gpa(*project(None)["projected"]))
@@ -836,6 +874,7 @@ def simulate_cumulative_gpa(
     default_grade: Any = None,
     extra_courses: Any = None,
     target_gpa: Any = None,
+    official: OfficialEquivalences | None = None,
 ) -> dict[str, Any]:
     """Project the cumulative GPA after ``term_code`` from the student's own record.
 
@@ -855,7 +894,7 @@ def simulate_cumulative_gpa(
     attempts, plan_credits, warnings = record.attempts, record.plan_credits, record.warnings
     official_gpa, official_terms = record.official_gpa, record.official_terms
     credit_choices, undecided = record.credit_choices, record.undecided
-    pairs = _equivalence_candidates(attempts)
+    pairs = _equivalence_candidates(attempts, official)
     if len(pairs) > _MAX_EQUIVALENCE_CANDIDATES:
         warnings.append(
             f"equivalence_candidates_truncated: {len(pairs)} possible equivalences were found; "
@@ -874,14 +913,20 @@ def simulate_cumulative_gpa(
             "new_code": new.code, "new_grade": new.grade, "new_term": new.term or None,
             "name": old.name, "credit": old.credit,
         }
+        in_table = official is not None and official.same(old.code, new.code)
+        if official is not None:
+            entry["in_official_table"] = in_table if official.status == "read" else None
+        why = "The official OBS equivalence table lists both codes" if in_table else (
+            "Same course name and credit under another code"
+        )
         if index in applied:
             entry.update(
                 basis="official_series", verified_by_official_series=reproduced,
                 evidence=(
-                    "Same course name and credit under another code. The official cumulative GPA of every "
+                    f"{why}. The official cumulative GPA of every "
                     "checked term is reproduced only when the later attempt replaces the failed one."
                     if reproduced else
-                    "Same course name and credit under another code. Treating it as a replacement brings the "
+                    f"{why}. Treating it as a replacement brings the "
                     "model closest to the official record, which is still not fully reproduced."
                 ),
             )
@@ -896,13 +941,13 @@ def simulate_cumulative_gpa(
 
     courses = _read_registered(registered)
     grades, extras, unmatched = _assign_grades(courses, arguments)
-    outcome = _project(attempts, groups, courses, grades, extras, plan_credits, term)
+    outcome = _project(attempts, groups, courses, grades, extras, plan_credits, term, official)
     target = None
     if arguments["target"] is not None:
         # default_grade fills the projection; the target search chooses that grade itself.
         fixed = _assign_grades(courses, {**arguments, "default": None})[0]
         target = uniform_grade_for_target(
-            arguments["target"], attempts, groups, courses, fixed, extras, plan_credits, term,
+            arguments["target"], attempts, groups, courses, fixed, extras, plan_credits, term, official,
         )
     equivalences.extend(outcome["equivalences"])
     warnings.extend(outcome["warnings"])
@@ -916,7 +961,7 @@ def simulate_cumulative_gpa(
             trial = list(attempts)
             for index, credit in assignment:
                 trial[index] = replace(trial[index], credit=credit)
-            alternative = _project(trial, groups, courses, grades, extras, plan_credits, term)
+            alternative = _project(trial, groups, courses, grades, extras, plan_credits, term, official)
             currents.append(_gpa(*alternative["current"]))
             projections.append(_gpa(*alternative["projected"]))
         if all(value is not None for value in currents + projections):

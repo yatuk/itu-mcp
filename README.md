@@ -64,7 +64,8 @@
 
 | Soru | Kaynak |
 |:---|:---|
-| Bu hafta hangi ödevlerim var? | Ninova |
+| Bu hafta neler var? | Ninova, Moodle, OBS, fizik havuz, mail |
+| Hangi derste kaç devamsızlık hakkım kaldı? | OBS, Ninova, fizik havuz |
 | Vize notlarım açıklandı mı? Hepsinden BB alırsam ortalamam kaç olur? | OBS |
 | Fizik yoklamam ve kısa sınav notlarım nasıl? | Fizik havuz sitesi |
 | Bu dersi geçen yıl kim verdi, kaç kişi AA aldı? | Ders arşivi |
@@ -93,7 +94,7 @@ itu-mcp connect
 | Komut | Ne yapar |
 |:---|:---|
 | `itu-mcp setup` | İTÜ e-postanı ve şifreni sorar, işletim sisteminin anahtar zincirine kaydeder. |
-| `itu-mcp connect` | Claude Desktop, Claude Code ve Cursor'ı bulup otomatik bağlar. Ayar dosyasına şifre yazmaz, önce yedek alır. |
+| `itu-mcp connect` | Claude Desktop, Claude Code, Cursor, Codex, ChatGPT masaüstü, VS Code, GitHub Copilot ve Antigravity'yi bulup bağlar. Ayar dosyasına şifre yazmaz, önce yedek alır. |
 | `itu-mcp doctor` | Kurulumu denetler, sorun varsa çözümünü yazar. |
 
 Asistanı yeniden başlatıp "Ninova'daki derslerimi listele" yaz. Liste geldiyse kurulum tamam.
@@ -102,7 +103,7 @@ Asistanı yeniden başlatıp "Ninova'daki derslerimi listele" yaz. Liste geldiys
 
 ## Asistanını bağla
 
-`itu-mcp connect` kullandıysan Claude Desktop, Claude Code ve Cursor hazır. Diğerlerinde bir kez şu adımı yap:
+`itu-mcp connect` şunları kendisi bağlar: Claude Desktop, Claude Code, Cursor, Codex, ChatGPT masaüstü, VS Code, GitHub Copilot ve Google Antigravity. Diğerlerinde ya da elle kurmak istersen bir kez şu adımı yap:
 
 | Asistan | Bağlama |
 |:---|:---|
@@ -147,7 +148,7 @@ Listede olmayan bir asistan kullanıyorsan ve yerel (stdio) MCP sunucusu ekleyeb
 | Grup | Kapsam | Giriş |
 |:---|:---|:---:|
 | `ninova`, `files` | Ödev, duyuru, not, yoklama, ders dosyaları, teslim takibi, ödev yükleme | İTÜ |
-| `obs`, `registration` | Notlar, transkript, program, mezuniyet durumu, kayıt taslağı ve seçmeli gruplar | İTÜ |
+| `obs`, `registration` | Haftalık özet, devamsızlık hakkı, notlar, transkript, program, mezuniyet durumu, kayıt taslağı ve seçmeli gruplar | İTÜ |
 | `moodle` | Moodle dersleri. Fizik, kimya, matematik havuz belgeleri. Fizikte yoklama, kısa sınav ve sınav sonucu | Karma |
 | `portal` | Yemekhane, kampüs kartı, bildirimler, yardım talepleri | İTÜ |
 | `mail` | Tüm klasörlerde arama, yazışma ve ek okuma, taslak, gönderme, yanıtlama ve taşıma | İTÜ |

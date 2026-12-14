@@ -8,6 +8,7 @@ signature is read when the tool is registered, and real ``Annotated`` types
 are what give every parameter a JSON schema type and a description.
 """
 
+from collections.abc import Callable
 from typing import Annotated, Any
 
 from pydantic import ConfigDict, Field
@@ -43,6 +44,7 @@ class GpaSimulationToolsMixin:
     """Tool method mixed into ``NinovaMcpApp``, which supplies ``obs``."""
 
     obs: ObsClient
+    _official_equivalences: Callable[[], Any]
 
     def obs_simulate_cumulative_gpa(
         self,
@@ -91,14 +93,17 @@ class GpaSimulationToolsMixin:
         except (NinovaError, ValueError):
             status, status_error = None, True
 
+        official = self._official_equivalences()
         result = simulate_cumulative_gpa(
             graduation, status, registered,
+            official=official,
             term_code=resolved.get("donemKodu"),
             projected_grades=projected_grades,
             default_grade=default_grade,
             extra_courses=extra_courses,
             target_gpa=target_gpa,
         )
+        result["equivalence_table"] = official.report()
         if status_error:
             result["warnings"].append(
                 "official_series_unavailable: the official per-term record could not be read, "

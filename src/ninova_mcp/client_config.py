@@ -25,6 +25,7 @@ import subprocess  # nosec B404 # one fixed argv, no shell: see register_claude_
 import sys
 import tempfile
 import time
+import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -34,8 +35,21 @@ SERVER_KEY = "itu"
 CLIENT_DESKTOP = "claude-desktop"
 CLIENT_CODE = "claude-code"
 CLIENT_CURSOR = "cursor"
-CLIENTS = (CLIENT_DESKTOP, CLIENT_CODE, CLIENT_CURSOR)
-JSON_CLIENTS = (CLIENT_DESKTOP, CLIENT_CURSOR)
+# One file that both VS Code's Copilot agent and the Copilot CLI read.
+CLIENT_COPILOT = "copilot"
+CLIENT_ANTIGRAVITY = "antigravity"
+# The Codex CLI, its IDE extension and the ChatGPT desktop app share this one.
+CLIENT_CODEX = "codex"
+CLIENTS = (CLIENT_DESKTOP, CLIENT_CODE, CLIENT_CURSOR, CLIENT_CODEX, CLIENT_COPILOT, CLIENT_ANTIGRAVITY)
+JSON_CLIENTS = (CLIENT_DESKTOP, CLIENT_CURSOR, CLIENT_COPILOT, CLIENT_ANTIGRAVITY)
+# Registered with the client's own command instead of by editing its file.
+COMMAND_CLIENTS = {CLIENT_CODE: "claude", CLIENT_CODEX: "codex"}
+REMOVE_COMMANDS = {
+    CLIENT_CODE: "claude mcp remove itu --scope user",
+    CLIENT_CODEX: "codex mcp remove itu",
+}
+# Keys a new entry needs besides command and args.
+_EXTRA_ENTRY_KEYS: dict[str, dict[str, Any]] = {CLIENT_COPILOT: {"type": "stdio", "tools": ["*"]}}
 
 _CREDENTIAL_ENV_KEYS = ("NINOVA_USERNAME", "NINOVA_PASSWORD")
 _PASSWORD_ENV_KEY = "NINOVA_PASSWORD"  # nosec B105 # a variable name
@@ -77,6 +91,21 @@ def claude_code_config_path() -> Path:
     return _home() / ".claude.json"
 
 
+def copilot_config_path() -> Path:
+    root = os.environ.get("COPILOT_HOME")
+    return (Path(root) if root else _home() / ".copilot") / "mcp-config.json"
+
+
+def antigravity_config_path() -> Path:
+    return _home() / ".gemini" / "config" / "mcp_config.json"
+
+
+def codex_config_path() -> Path:
+    """Only ever read here; ``codex mcp add`` writes it."""
+    root = os.environ.get("CODEX_HOME")
+    return (Path(root) if root else _home() / ".codex") / "config.toml"
+
+
 def config_path(client: str) -> Path:
     if client == CLIENT_DESKTOP:
         return desktop_config_path()
@@ -84,13 +113,21 @@ def config_path(client: str) -> Path:
         return cursor_config_path()
     if client == CLIENT_CODE:
         return claude_code_config_path()
+    if client == CLIENT_COPILOT:
+        return copilot_config_path()
+    if client == CLIENT_ANTIGRAVITY:
+        return antigravity_config_path()
+    if client == CLIENT_CODEX:
+        return codex_config_path()
     raise ValueError(f"unknown client: {client}")
 
 
 def client_detected(client: str) -> bool:
     """Whether the client looks installed, so ``connect all`` should touch it."""
-    if client == CLIENT_CODE:
-        return shutil.which("claude") is not None
+    if client in COMMAND_CLIENTS:
+        return shutil.which(COMMAND_CLIENTS[client]) is not None
+    if client == CLIENT_COPILOT and shutil.which("code") is not None:
+        return True
     return config_path(client).parent.is_dir()
 
 
@@ -125,7 +162,7 @@ class ConfigState:
     client: str
     path: Path
     exists: bool = False
-    error: str | None = None  # unreadable | invalid_json | not_object | servers_not_object
+    error: str | None = None  # unreadable | invalid_json | invalid_toml | not_object | servers_not_object
     text: str | None = None
     data: dict[str, Any] | None = None
     entry: dict[str, Any] | None = None
@@ -166,15 +203,16 @@ def read_state(client: str, path: Path | None = None) -> ConfigState:
     if not state.text.strip():
         state.data = {}  # an empty file holds nothing that could be lost
         return state
+    is_toml = client == CLIENT_CODEX
     try:
-        data = json.loads(state.text)
+        data = tomllib.loads(state.text) if is_toml else json.loads(state.text)
     except ValueError:
-        state.error = "invalid_json"
+        state.error = "invalid_toml" if is_toml else "invalid_json"
         return state
     if not isinstance(data, dict):
         state.error = "not_object"
         return state
-    servers = data.get("mcpServers")
+    servers = data.get("mcp_servers" if is_toml else "mcpServers")
     if servers is not None and not isinstance(servers, dict):
         state.error = "servers_not_object"
         return state
@@ -295,7 +333,7 @@ def register_json_client(
         result.status = PASSWORD_KEPT
         return result
 
-    new_entry = _merged_entry(state.entry, command, args)
+    new_entry = {**_EXTRA_ENTRY_KEYS.get(client, {}), **_merged_entry(state.entry, command, args)}
     if state.entry == new_entry:
         return result
 
@@ -319,6 +357,13 @@ def claude_code_argv(command: str, args: list[str], executable: str = "claude") 
     return [executable, "mcp", "add", SERVER_KEY, "--scope", "user", "--", command, *args]
 
 
+def codex_argv(command: str, args: list[str], executable: str = "codex") -> list[str]:
+    return [executable, "mcp", "add", SERVER_KEY, "--", command, *args]
+
+
+_ARGV = {CLIENT_CODE: claude_code_argv, CLIENT_CODEX: codex_argv}
+
+
 def _printable(argv: list[str]) -> str:
     return subprocess.list2cmdline(argv)
 
@@ -331,21 +376,35 @@ def register_claude_code(
     runner: Callable[..., Any] | None = None,
 ) -> ConnectResult:
     """Run ``claude mcp add itu --scope user -- <command>`` when possible."""
-    state = read_state(CLIENT_CODE)
-    result = ConnectResult(client=CLIENT_CODE, status=UNCHANGED, path=state.path)
-    result.manual = _printable(claude_code_argv(command, args))
+    return register_with_command(CLIENT_CODE, command, args, dry_run=dry_run, runner=runner)
+
+
+def register_with_command(
+    client: str,
+    command: str,
+    args: list[str],
+    *,
+    dry_run: bool = False,
+    runner: Callable[..., Any] | None = None,
+) -> ConnectResult:
+    """Register through the client's own ``mcp add`` command."""
+    build = _ARGV[client]
+    state = read_state(client)
+    result = ConnectResult(client=client, status=UNCHANGED, path=state.path)
+    result.manual = _printable(build(command, args))
     result.had_password = state.has_password
     if state.entry is not None:
         same = state.entry.get("command") == command and list(
             state.entry.get("args") or []
         ) == list(args)
         if not same or state.has_password:
-            # `claude mcp add` refuses an existing name; removing a server is
-            # the user's call, so only the two commands are shown.
+            # `claude mcp add` refuses an existing name and `codex mcp add`
+            # overwrites it. Replacing a server is the user's call either way,
+            # so only the two commands are shown.
             result.status = EXISTS_DIFFERENT
         return result
 
-    executable = shutil.which("claude")
+    executable = shutil.which(COMMAND_CLIENTS[client])
     if executable is None:
         result.status = MANUAL
         return result
@@ -357,7 +416,7 @@ def register_claude_code(
     try:
         # A fixed argv list, no shell, no user supplied text.
         completed = run(
-            claude_code_argv(command, args, executable),
+            build(command, args, executable),
             capture_output=True,
             text=True,
             timeout=60,

@@ -330,6 +330,43 @@ def test_connect_claude_code_runs_a_list_or_prints_the_command(home, capsys, mon
     ]
 
 
+@pytest.mark.parametrize("client", ["copilot", "antigravity"])
+def test_connect_writes_the_new_json_clients(home, capsys, client):
+    path = client_config.config_path(client)
+    path.parent.mkdir(parents=True)
+    path.write_text("", encoding="utf-8")  # Antigravity ships an empty file
+    assert run(["connect", client]) == 0
+    entry = json.loads(path.read_text(encoding="utf-8"))["mcpServers"]["itu"]
+    command, args = client_config.server_command()
+    assert (entry["command"], entry["args"]) == (command, args)
+    assert entry.get("type") == ("stdio" if client == "copilot" else None)
+    capsys.readouterr()
+    assert run(["connect", client]) == 0
+    assert "değişiklik yok" in output(capsys)
+
+
+def test_connect_codex_uses_its_command_and_keeps_another_entry(home, capsys, monkeypatch):
+    assert run(["connect", "codex"]) == 0
+    assert "codex mcp add itu --" in output(capsys)
+    calls: list[list[str]] = []
+    monkeypatch.setattr(client_config.shutil, "which", lambda name: "/bin/codex" if name == "codex" else None)
+    monkeypatch.setattr(
+        client_config.subprocess, "run",
+        lambda argv, **kwargs: (calls.append(argv), types.SimpleNamespace(returncode=0))[1],
+    )
+    assert run(["connect", "codex"]) == 0
+    command, args = client_config.server_command()
+    assert calls == [["/bin/codex", "mcp", "add", "itu", "--", command, *args]]
+    path = client_config.codex_config_path()
+    path.parent.mkdir()
+    path.write_text('[mcp_servers.itu]\ncommand = "other"\n', encoding="utf-8")
+    assert run(["connect", "codex"]) == 0
+    assert len(calls) == 1
+    assert "codex mcp remove itu" in output(capsys)
+    path.write_text("[broken", encoding="utf-8")
+    assert client_config.read_state("codex").error == "invalid_toml"
+
+
 # --- doctor ----------------------------------------------------------------
 
 

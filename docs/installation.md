@@ -27,7 +27,7 @@ environment and puts the command on your PATH.
 ```bash
 pipx install "itu-mcp[keyring]"   # 1. install
 itu-mcp setup                     # 2. type your İTÜ username and password once
-itu-mcp connect                   # 3. add the server to Claude Desktop / Claude Code / Cursor
+itu-mcp connect                   # 3. add the server to the MCP clients it finds
 ```
 
 Then quit and reopen your client. That is all: there is no file to edit and no
@@ -45,8 +45,9 @@ What the three commands do:
    attempt, `--yes` accepts the default answers, `--lang en` prints English.
 3. `itu-mcp connect` registers the server in the clients it finds, with the full
    path of the `itu-mcp` program and **no credentials** in the config. Name one
-   client to limit it: `itu-mcp connect claude-desktop`, `claude-code` or
-   `cursor`. `--dry-run` shows the change without writing. An existing config is
+   client to limit it: `itu-mcp connect claude-desktop`, `claude-code`, `cursor`,
+   `codex` (also the ChatGPT desktop app), `copilot` (VS Code and the Copilot CLI) or
+   `antigravity`. `--dry-run` shows the change without writing. An existing config is
    parsed first, only the `mcpServers.itu` entry is changed, and a timestamped
    backup (`<file>.bak-YYYYMMDD-HHMMSS`) is written next to it. A config that is
    not valid JSON is left untouched and the block to add by hand is printed.
@@ -124,8 +125,7 @@ itu-mcp
 
 It is normal for it to wait silently because your AI client talks to it over stdin/stdout. Press Ctrl+C to exit.
 
-For every other client (Codex, VS Code, Copilot, Antigravity, Gemini CLI, Grok Build, Zed,
-JetBrains and more) the one-line command or config file is in the
+For every other client (Gemini CLI, Grok Build, Zed, JetBrains and more) the one-line command or config file is in the
 [README table](../README.md#asistanını-bağla). No password is needed there after
 `itu-mcp setup`.
 
