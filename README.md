@@ -4,8 +4,8 @@
 
   <h1>İTÜ MCP</h1>
 
-  <p><strong>Ninova, OBS, Moodle, Portal, kütüphane ve ders arşivini yapay zeka asistanına bağlar.</strong><br/>
-  Bilgisayarında çalışır, açık kaynaktır, varsayılan olarak yalnızca okur.</p>
+  <p>Ödevlerini, notlarını, yoklamanı ve ders programını Claude, ChatGPT ya da Cursor'a sorabilmen için yazılmış bir MCP sunucusu.<br/>
+  Bir İTÜ öğrencisi tarafından, İTÜ öğrencileri için.</p>
 
   <p>
     <a href="https://pypi.org/project/itu-mcp/"><img src="https://img.shields.io/pypi/v/itu-mcp?style=flat-square&label=s%C3%BCr%C3%BCm&color=0a5fb4" alt="PyPI sürümü" /></a>
@@ -58,7 +58,9 @@
 
 ## Ne işe yarar?
 
-Ödev için Ninova'ya, not için OBS'ye, yemek için Portal'a ayrı ayrı girmek yerine asistanına sorarsın. İTÜ MCP veriyi senin hesabınla ilgili sistemden okur, asistan cevaplar.
+Ödev Ninova'da, not OBS'de, yemek Portal'da, fizik yoklaması başka bir sitede. Bunu kurunca hepsini kullandığın yapay zeka asistanına sorabiliyorsun. Program kendi hesabınla siteye girip bilgiyi okuyor, asistan da sana anlatıyor.
+
+Örneğin şunları sorabilirsin:
 
 | Soru | Kaynak |
 |:---|:---|
@@ -137,7 +139,7 @@ Asistan komutu bulamazsa `itu-mcp` yerine tam yolunu yaz. Yolu Windows'ta `where
 
 **Web ve mobil:** claude.ai ve chatgpt.com yerel programlara bağlanamaz, kendi uzak sunucunu kurman gerekir. Anlatımı [docs/advanced.md](docs/advanced.md#remote-http-server-chatgpt--claudeai-custom-connectors) içinde.
 
-Yerel (stdio) MCP sunucusu destekleyen başka istemciler de aynı komutla çalışır.
+Listede olmayan bir asistan kullanıyorsan ve yerel (stdio) MCP sunucusu ekleyebiliyorsa, komut olarak `itu-mcp` yazman yeterli.
 
 ## Neler yapabilir?
 
@@ -155,7 +157,7 @@ Yerel (stdio) MCP sunucusu destekleyen başka istemciler de aynı komutla çalı
 
 Araçların tamamı ve parametreleri: [docs/advanced.md](docs/advanced.md#exposed-tools).
 
-Yalnızca kullandığın grupları açarsan asistan doğru aracı daha kolay seçer:
+Araç sayısı fazla gelirse yalnızca kullandığın grupları aç. Asistan doğru aracı bulmakta daha az zorlanır:
 
 ```bash
 NINOVA_TOOLSETS=ninova,obs,archive
@@ -165,14 +167,24 @@ Hazır akışlar, asistanın destekliyorsa `/` menüsünde çıkar: `weekly_brie
 
 ## Güvenlik ve gizlilik
 
-- **Yerel çalışır.** Projenin sunucusu, hesabı ya da telemetrisi yoktur. Geliştiriciye veri gitmez.
-- **Şifren.** İTÜ şifren yalnızca İTÜ'nün giriş, Moodle ve e-posta sunucularına gönderilir. Kütüphane hesabının ayrı şifresi yalnızca kütüphane kataloğuna, ProQuest'i açarsan İTÜ'nün OpenAthens giriş sayfasına gider.
-- **Yazma işlemleri.** Yalnızca ödev yükleme ve kayıt taslağı kaydetme bir şey değiştirir. İkisi de onayını ister, taslak kaydetme ayrıca varsayılan olarak kapalıdır. Ders kaydı yapmaz, mail göndermez.
-- **Üçüncü taraflar.** Bazı araçlar İTÜ dışındaki kaynaklara sorgu gönderir: `itu-ders.com` ve itu-helper veri seti (ders arşivi, ön şart), OpenAlex (makale araması), notkutusu.com (hoca adı), açarsan ProQuest. Bunlara İTÜ şifren gitmez.
-- **Asistanın.** Araçların okuduğu veri kullandığın asistana iletilir. Orada nasıl işlendiği o şirketin politikasına bağlıdır.
-- **Yerel dosyalar.** Oturum, takip kayıtları ve indirilenler `~/.ninova_state` klasöründedir. Klasörü silmek hepsini kaldırır. Kayıtlı şifre için `itu-mcp logout --forget-password`.
+Program senin bilgisayarında çalışır. Arada bize ait bir sunucu yok, kullanım verisi de toplamıyoruz.
 
-Duyuru ve mail içerikleri dışarıdan gelen metindir, içlerindeki talimatlara asistanın uymasına izin verme. Kayıt, not ve mezuniyet kararlarında son söz OBS'nindir.
+İTÜ şifren yalnızca İTÜ'nün giriş, Moodle ve e-posta sunucularına gider. Kütüphane hesabının şifresi ayrıdır. Onu kütüphane kataloğu kullanır, ProQuest'i açtıysan bir de İTÜ'nün OpenAthens giriş sayfası.
+
+Hesabında değişiklik yapabilen iki araç var: ödev yükleme ve kayıt taslağı kaydetme. İkisi de önce sana sorar. Taslak kaydetme ayrıca kapalı gelir, kullanmak istersen kendin açarsın. Ders kaydı yapmaz, mail göndermez.
+
+Bazı araçlar İTÜ dışındaki sitelere de sorgu atar. Hiçbirine İTÜ şifren gitmez:
+
+- `itu-ders.com` ve itu-helper veri seti: ders arşivi ve ön şartlar
+- OpenAlex: makale araması
+- notkutusu.com: hoca puanları, yalnızca hoca adı gönderilir
+- ProQuest: yalnızca sen açarsan
+
+Okunan bilgiler kullandığın asistana gider. Orada ne olduğu o şirketin gizlilik politikasına bağlı.
+
+Oturum bilgileri ve indirdiğin dosyalar `~/.ninova_state` klasöründe durur, klasörü silersen hepsi gider. Kayıtlı şifreyi silmek için `itu-mcp logout --forget-password` yaz.
+
+Duyuruları ve mailleri başkaları yazıyor. İçlerinde asistana yönelik bir talimat görürsen uymasına izin verme. Kayıt, not ve mezuniyet gibi konularda da karar vermeden önce OBS'ye bak.
 
 Ayrıntılar: [docs/security.md](docs/security.md). Güvenlik açığı için [özel bildirim](https://github.com/yatuk/itu-mcp/security/advisories/new).
 
