@@ -124,6 +124,11 @@ itu-mcp
 
 It is normal for it to wait silently because your AI client talks to it over stdin/stdout. Press Ctrl+C to exit.
 
+For every other client (Codex, VS Code, Copilot, Antigravity, Gemini CLI, Grok Build, Zed,
+JetBrains and more) the one-line command or config file is in the
+[README table](../README.md#asistanını-bağla). No password is needed there after
+`itu-mcp setup`.
+
 ## 4. Manual configuration (the alternative)
 
 Skip this section if `itu-mcp setup` and `itu-mcp connect` worked.

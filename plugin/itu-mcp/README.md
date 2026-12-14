@@ -4,7 +4,7 @@ Ask Claude about your own Istanbul Technical University (İTÜ) courses and reco
 
 ## What it contains
 
-- A local MCP server (`itu-mcp`, started with `uvx itu-mcp`) with about 110 tools for Ninova, OBS, the student Portal, the public course schedule, the course archive, the library catalog and campus services.
+- A local MCP server (`itu-mcp`, started with `uvx itu-mcp`) with more than 120 tools for Ninova, OBS, the student Portal, the public course schedule, the course archive, the library catalog and campus services.
 - A skill that tells Claude which tool answers which kind of question.
 
 The server is a local program, so the plugin works in Claude Code and in Cowork sessions that run on your computer. Chat on claude.ai does not start local servers.

@@ -101,6 +101,22 @@ read from the process environment only and are never loaded from a `.env` file, 
 a file in the working directory cannot redirect them. Leave them unset unless you
 run your own copy of the data.
 
+### Other third-party services
+
+These hosts are fixed in the code and cannot be changed by configuration. None of them
+receives the İTÜ password.
+
+- `api.openalex.org` (`search_articles`) receives the search query.
+- `mordor-api-production.notkutusu.com` (`hocametre_*`) receives instructor names.
+- `login.openathens.net` and ProQuest (`proquest_search`, off by default): the separate
+  library password goes only to İTÜ's sign-in page on OpenAthens; ProQuest receives the
+  resulting SAML response and the search query.
+
+`fizikhavuz.itu.edu.tr` is an İTÜ site but its sign-in takes no password: the username and
+student number are enough to open a record. Treat the student number as a secret. The
+`pool_get_physics_record` tool sends it only to that host, never returns it, and does not
+accept another student's number.
+
 ## Configuration files
 
 An MCP client decides the working directory the server starts in, and that

@@ -871,6 +871,30 @@ transports, and `itu-mcp --list-resources` prints the URIs and the templates.
 
 See [catalog support and live transport limits](library-catalog.md) for acceptance scope.
 
+Article and database search: `search_articles`, `library_search_databases` and the
+opt-in `proquest_search`. See [library-catalog.md](library-catalog.md).
+
+### Moodle and pool course sites
+
+- `moodle_list_courses`, `moodle_get_course`, `moodle_get_announcements`,
+  `moodle_get_upcoming_events`: İTÜ Moodle, with the same username and password as Ninova.
+- `moodle_read_resource`: text of one Moodle file. Local stdio only.
+- `pool_list_documents`, `pool_read_document`: public documents of the physics, chemistry
+  and mathematics pool course sites. No credentials.
+- `pool_get_physics_record`: the student's own attendance, quiz grades, exam results, exam
+  hall, past exams and objections on fizikhavuz. Uses the İTÜ username and the student
+  number, which comes from OBS or `NINOVA_OBS_STUDENT_NUMBER`. Read only.
+
+### Instructor ratings (no credentials)
+
+- `hocametre_search_instructors`, `hocametre_get_instructor`,
+  `hocametre_lookup_instructors`: anonymous student ratings from notkutusu.com.
+- `hocametre_rate_course_sections`: the sections of a course next to their instructors'
+  ratings.
+
+notkutusu.com is a student site, not an İTÜ source. Only instructor names are sent to it.
+These tools are local stdio only.
+
 ### External-content safety
 
 Tool results are marked with `untrusted_external_content` and a `content_notice`.
