@@ -254,9 +254,20 @@ def run_checks(lang: str = "tr", *, online: bool = False) -> list[Check]:
 
 def run_doctor(lang: str = "tr", *, online: bool = False) -> int:
     """Print the report. Returns 0 when no check is an error."""
-    checks = run_checks(lang, online=online)
+    from .cli_style import Progress, fancy, mark, print_banner
+
+    print_banner(t(lang, "banner_doctor"))
+    if fancy():
+        # Its notice about ignored keys must not land on the moving line.
+        load_ninova_env()
+    with Progress(1).step(t(lang, "step_checks")):
+        checks = run_checks(lang, online=online)
+    marks = {OK: "ok", WARN: "warn", ERROR: "error"}
     for check in checks:
-        print(f"[{t(lang, 'level_' + check.level)}] {check.text}")
+        if fancy():
+            print(mark(marks[check.level], check.text))
+        else:
+            print(f"[{t(lang, 'level_' + check.level)}] {check.text}")
         if check.fix and check.level != OK:
             print("    " + t(lang, "fix", fix=check.fix))
     errors = sum(1 for check in checks if check.level == ERROR)

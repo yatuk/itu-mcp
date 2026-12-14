@@ -24,6 +24,8 @@
 - GANO simülasyonu, not dışa aktarma ve kalan ders planı artık OBS'nin resmi denklik tablosuna bakıyor.
   Tablo okunamazsa eskisi gibi ad ve krediye göre eşliyor
 - `itu-mcp connect` Codex (ChatGPT masaüstü dahil), VS Code/GitHub Copilot ve Google Antigravity'yi de bağlıyor
+- `setup`, `connect` ve `doctor` terminalde logo, renk ve gerçek adımları sayan bir ilerleme çubuğu gösteriyor.
+  Çıktı bir dosyaya ya da başka bir programa gidiyorsa düz metin kalıyor
 - Moodle takvimi 50'den yüksek sınırla istendiğinde hata veriyordu, düzeltildi
 - Mail ekleri: PDF ve görsellerin yanında DOCX, PPTX, TXT, CSV ve MD de okunuyor
 
