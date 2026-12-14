@@ -113,8 +113,8 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "Login failed: {message}\nCheck the values and try again: itu-mcp setup",
     ),
     "setup_connect_q": (
-        "Sunucu Claude Desktop / Claude Code / Cursor ayarlarına eklensin mi?",
-        "Register the server in Claude Desktop / Claude Code / Cursor?",
+        "Sunucu bu bilgisayarda bulunan asistanlara (Claude, Codex, VS Code, Cursor, Antigravity) eklensin mi?",
+        "Register the server in the assistants found on this computer (Claude, Codex, VS Code, Cursor, Antigravity)?",
     ),
     "setup_connect_later": (
         "İstemciye eklemek için daha sonra: itu-mcp connect",
