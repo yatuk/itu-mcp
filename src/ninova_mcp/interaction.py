@@ -20,11 +20,13 @@ ProgressCallback = Callable[[float, "float | None", "str | None"], None]
 REQUIRE_ELICITATION_ENV = "NINOVA_REQUIRE_ELICITATION"
 
 # Tools that the transport runs in a worker thread with an interaction bound:
-# the two account writes (confirmation) and the slow multi-request tools
+# the account writes (confirmation) and the slow multi-request tools
 # (progress). Every other tool keeps running inline exactly as before.
 INTERACTIVE_TOOL_NAMES = frozenset({
     "submit_assignment",
     "obs_save_registration_draft",
+    "mail_send",
+    "mail_update",
     "sync_all_courses",
     "crawl_course",
     "obs_get_course_prerequisites",

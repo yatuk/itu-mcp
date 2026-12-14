@@ -143,6 +143,7 @@ TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
             "get_academic_calendar",
             "get_public_course_schedule",
             "get_public_course_prerequisites",
+            "get_course_equivalences",
             "get_public_exam_schedule",
             "find_open_course_sections",
             "find_empty_classrooms",
@@ -222,13 +223,19 @@ TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
         ),
     ),
     "mail": (
-        "ITU Mail, read-only: inbox, sent messages, attachments",
+        "ITU Mail: search, read, attachments; drafts and sending when enabled",
         (
             "mail_status",
             "mail_list_inbox",
             "mail_list_sent",
             "mail_get_message",
             "mail_get_attachment",
+            "mail_list_folders",
+            "mail_search",
+            "mail_get_thread",
+            "mail_save_draft",
+            "mail_send",
+            "mail_update",
         ),
     ),
 }

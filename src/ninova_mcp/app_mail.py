@@ -1,10 +1,12 @@
-"""Read-only İTÜ Mail tools: inbox and sent headers, one message, one attachment."""
+"""İTÜ Mail tools: listing, search, reading and, when the operator allows it, writing."""
 
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
+from . import mail_search, mail_write
 from .mail_client import ItuMailClient
 
 
@@ -12,6 +14,7 @@ class MailToolsMixin:
     """Tool methods mixed into ``NinovaMcpApp``, which supplies ``mail``."""
 
     mail: ItuMailClient
+    state_dir: Path
 
     def mail_status(self) -> dict[str, Any]:
         """Check the read-only İTÜ Mail connection and inbox counts."""
@@ -62,3 +65,99 @@ class MailToolsMixin:
             TextContent(type="text", text=metadata),
             Image(data=image_bytes, format=image_format),
         ]
+
+    def mail_list_folders(self) -> dict[str, Any]:
+        """List every mail folder with its message and unread counts."""
+        return mail_search.list_folders(self.mail)
+
+    def mail_search(
+        self,
+        text: str | None = None,
+        sender: str | None = None,
+        recipient: str | None = None,
+        subject: str | None = None,
+        folder: str = "INBOX",
+        since: str | None = None,
+        before: str | None = None,
+        unread_only: bool = False,
+        flagged_only: bool = False,
+        with_attachments: bool = False,
+        limit: int = 25,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        """Search one folder or all of them, as far back as the mailbox goes."""
+        return mail_search.search(
+            self.mail, text=text, sender=sender, recipient=recipient, subject=subject, folder=folder,
+            since=since, before=before, unread_only=unread_only, flagged_only=flagged_only,
+            with_attachments=with_attachments, limit=limit, offset=offset,
+        )
+
+    def mail_get_thread(
+        self, uid: str, mailbox: str = "INBOX", max_messages: int = 15, max_chars: int = 4_000,
+    ) -> dict[str, Any]:
+        """Read a whole conversation, received and sent messages together."""
+        return mail_search.get_thread(
+            self.mail, uid, mailbox=mailbox, max_messages=max_messages, max_chars=max_chars,
+        )
+
+    def mail_save_draft(
+        self,
+        body: str,
+        to: list[str] | None = None,
+        cc: list[str] | None = None,
+        bcc: list[str] | None = None,
+        subject: str | None = None,
+        attachments: list[str] | None = None,
+        mode: str = "new",
+        uid: str | None = None,
+        mailbox: str = "INBOX",
+        quote_original: bool = True,
+    ) -> dict[str, Any]:
+        """Save a new message, reply or forward in the Drafts folder."""
+        mail_write.require_writes_enabled()
+        return mail_write.save_draft(self.mail, mail_write.compose(
+            self.mail, state_dir=self.state_dir, body=body, to=to, cc=cc, bcc=bcc, subject=subject,
+            attachments=attachments, mode=mode, uid=uid, mailbox=mailbox, quote_original=quote_original,
+            draft=True,
+        ))
+
+    def mail_send(
+        self,
+        body: str,
+        to: list[str] | None = None,
+        cc: list[str] | None = None,
+        bcc: list[str] | None = None,
+        subject: str | None = None,
+        attachments: list[str] | None = None,
+        mode: str = "new",
+        uid: str | None = None,
+        mailbox: str = "INBOX",
+        quote_original: bool = True,
+        confirm: bool = False,
+        confirmation_code: str | None = None,
+    ) -> dict[str, Any]:
+        """Preview, then send, a new message, reply or forward."""
+        mail_write.require_writes_enabled()
+        return mail_write.send(
+            self.mail,
+            mail_write.compose(
+                self.mail, state_dir=self.state_dir, body=body, to=to, cc=cc, bcc=bcc, subject=subject,
+                attachments=attachments, mode=mode, uid=uid, mailbox=mailbox, quote_original=quote_original,
+            ),
+            confirm=confirm is True,
+            confirmation_code=confirmation_code,
+        )
+
+    def mail_update(
+        self,
+        uids: list[str],
+        action: str,
+        mailbox: str = "INBOX",
+        target_folder: str | None = None,
+        confirm: bool = False,
+    ) -> dict[str, Any]:
+        """Mark, flag or move messages. Nothing is ever deleted."""
+        mail_write.require_writes_enabled()
+        return mail_write.update_messages(
+            self.mail, uids, action=action, mailbox=mailbox, target_folder=target_folder, confirm=confirm is True,
+        )

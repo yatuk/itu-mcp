@@ -1,5 +1,23 @@
 # Changelog
 
+## Yayınlanmamış
+
+### Yeni araçlar
+
+- **Mail arama:** `mail_search` gönderen, alıcı, konu, içerik, tarih, okunmamış, yıldızlı ve ekli
+  filtreleriyle kutudaki en eski maile kadar arar. Tek klasörde ya da hepsinde çalışır, Türkçe büyük
+  ve küçük harfleri doğru eşler. `mail_list_folders` klasörleri, `mail_get_thread` bir yazışmanın
+  gelen ve giden tüm maillerini getirir
+- **Mail yazma (varsayılan kapalı):** `mail_save_draft` taslak kaydeder. `mail_send` yeni mail, yanıt
+  ya da iletme gönderir: önce önizleme ve onay kodu döner, aynı kodla onaylanmadan göndermez.
+  `mail_update` okundu, yıldız, taşıma ve çöpe atma yapar, kalıcı silme yoktur. Açmak için
+  `NINOVA_MAIL_WRITES=1`. Uzak sunucuda sunulmaz
+- **`get_course_equivalences`:** OBS'nin resmi ders denklik tablosu. Giriş gerekmez
+
+### İyileştirmeler
+
+- Mail ekleri: PDF ve görsellerin yanında DOCX, PPTX, TXT, CSV ve MD de okunuyor
+
 ## v1.6.0
 
 ### Yeni araçlar

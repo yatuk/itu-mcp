@@ -72,6 +72,7 @@
 | Mezuniyetime ne kaldı, gelecek dönem ne almalıyım? | OBS ve ders arşivi |
 | Ödevim için hakemli makale bul. | OpenAlex, kütüphane |
 | Bugün yemekte ne var, mekik kaçta? | Portal, SKS |
+| Geçen yıl staj ofisinden gelen mailleri bul. | İTÜ Mail |
 
 ## Kurulum
 
@@ -148,9 +149,10 @@ Listede olmayan bir asistan kullanıyorsan ve yerel (stdio) MCP sunucusu ekleyeb
 | `ninova`, `files` | Ödev, duyuru, not, yoklama, ders dosyaları, teslim takibi, ödev yükleme | İTÜ |
 | `obs`, `registration` | Notlar, transkript, program, mezuniyet durumu, kayıt taslağı ve seçmeli gruplar | İTÜ |
 | `moodle` | Moodle dersleri. Fizik, kimya, matematik havuz belgeleri. Fizikte yoklama, kısa sınav ve sınav sonucu | Karma |
-| `portal`, `mail` | Yemekhane, kampüs kartı, yardım talepleri, salt okunur İTÜ Mail | İTÜ |
+| `portal` | Yemekhane, kampüs kartı, bildirimler, yardım talepleri | İTÜ |
+| `mail` | Tüm klasörlerde arama, yazışma ve ek okuma. Açarsan taslak, gönderme, yanıtlama ve taşıma | İTÜ |
 | `planning` | GANO simülasyonu, hedef ortalama, çakışma, ön şart ve dönem planı | Karma |
-| `public`, `campus` | Ders programı, boş kontenjan ve derslik, sınav takvimi, rehber, mekik, takvim (.ics) | Yok |
+| `public`, `campus` | Ders programı, boş kontenjan ve derslik, resmi ders denklikleri, sınav takvimi, rehber, mekik, takvim (.ics) | Yok |
 | `archive` | 2016'dan bugüne açılan dersler, hocalar, doluluk ve not dağılımları | Yok |
 | `library` | Katalog, lisanslı veritabanları, makale arama. Kütüphane hesabı ve ProQuest isteğe bağlı | Karma |
 | `hocametre` | notkutusu.com'daki öğrenci puanları ve şubelerin hocaya göre karşılaştırması | Yok |
@@ -171,7 +173,7 @@ Program senin bilgisayarında çalışır. Arada bize ait bir sunucu yok, kullan
 
 İTÜ şifren yalnızca İTÜ'nün giriş, Moodle ve e-posta sunucularına gider. Kütüphane hesabının şifresi ayrıdır. Onu kütüphane kataloğu kullanır, ProQuest'i açtıysan bir de İTÜ'nün OpenAthens giriş sayfası.
 
-Hesabında değişiklik yapabilen iki araç var: ödev yükleme ve kayıt taslağı kaydetme. İkisi de önce sana sorar. Taslak kaydetme ayrıca kapalı gelir, kullanmak istersen kendin açarsın. Ders kaydı yapmaz, mail göndermez.
+Hesabında değişiklik yapabilen araçlar ödev yükleme, kayıt taslağı kaydetme ve mail yazma. Kayıt taslağı (`NINOVA_OBS_REGISTRATION_WRITES=1`) ve mail yazma (`NINOVA_MAIL_WRITES=1`) kapalı gelir, kullanmak istersen kendin açarsın. Ödev yüklemeden, taslağı değiştirmeden ve mail göndermeden önce ne yapacağını gösterip sana sorar. Mailleri kalıcı olarak silmez, ders kaydı yapmaz.
 
 Bazı araçlar İTÜ dışındaki sitelere de sorgu atar. Hiçbirine İTÜ şifren gitmez:
 
@@ -222,7 +224,7 @@ itu-mcp setup
 itu-mcp connect
 ```
 
-It works with the clients listed [above](#asistanını-bağla) and any other client that supports local stdio servers. It is read-only by default; uploading an assignment and saving a registration draft ask for confirmation first. There is no telemetry. Your İTÜ password is sent only to İTÜ's own sign-in, Moodle and mail servers. See [installation](docs/installation.md), [advanced usage](docs/advanced.md) and [security](docs/security.md).
+It works with the clients listed [above](#asistanını-bağla) and any other client that supports local stdio servers. Uploading an assignment asks for confirmation first. Saving a registration draft and writing mail are off until you enable them. There is no telemetry. Your İTÜ password is sent only to İTÜ's own sign-in, Moodle and mail servers. See [installation](docs/installation.md), [advanced usage](docs/advanced.md) and [security](docs/security.md).
 
 ## Teşekkür
 

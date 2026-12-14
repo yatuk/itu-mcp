@@ -252,4 +252,27 @@ PUBLIC_TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "get_course_equivalences",
+        "title": "Official Course Equivalences",
+        "description": (
+            "Read the official OBS equivalence table of a degree plan: which other course codes count in "
+            "place of each plan course, for example after a course was renumbered or when another department "
+            "gives the same course. program is the OBS program name or id, such as 'Bilgisayar Mühendisliği "
+            "(İngilizce) Lisans'; an unclear name returns the candidates. With course_code only the rows that "
+            "contain that code are returned, whether it is the plan course or an equivalent. Uses the newest "
+            "plan unless plan names one of available_plans. Needs no login."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "program": {"type": "string", "minLength": 1, "maxLength": 200},
+                "course_code": {"type": "string", "maxLength": 12},
+                "plan": {"type": "string", "maxLength": 200},
+                "plan_type": {"type": "string", "maxLength": 60, "default": "Lisans"},
+            },
+            "required": ["program"],
+            "additionalProperties": False,
+        },
+    },
 ]

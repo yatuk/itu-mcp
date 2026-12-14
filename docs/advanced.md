@@ -477,18 +477,46 @@ other tools run as before. On the remote HTTP transport the server answers each 
 with a single JSON response, so progress only reaches a client that keeps the optional
 server-to-client stream open.
 
-### Mail read-only scope
+### Searching and organizing mail
+
+- `mail_list_folders`: every folder with its role and counts.
+- `mail_search`: text, sender, recipient, subject, date range, unread, flagged and
+  attachments, in one folder or `ALL` (every folder except trash, junk and drafts). It goes
+  back to the oldest message on the server and pages with `next_offset`.
+- `mail_get_thread`: a whole conversation, received and sent messages together.
+
+### Writing mail (off by default)
+
+`NINOVA_MAIL_WRITES=1` enables three tools. Set it in the MCP client configuration or in a
+file named with `NINOVA_ENV_FILE`; an auto-discovered `.env` cannot turn it on. They are
+never offered by the remote HTTP server. `NINOVA_MAIL_DISPLAY_NAME` sets the sender name.
+
+- `mail_save_draft`: saves a new message, reply or forward in Drafts. Nothing is sent.
+- `mail_send`: the first call returns a preview and a `confirmation_code` computed from the
+  exact recipients, subject, text and attachments. Only a second call with `confirm=true`
+  and the same code sends, so a message changed after the preview is refused. Clients with
+  elicitation support also show the user a dialog; `NINOVA_REQUIRE_ELICITATION=1` refuses to
+  send without one. The same message is not sent twice within ten minutes, and a connection
+  lost while sending is reported as `uncertain` instead of being retried.
+- `mail_update`: mark read or unread, flag, move or trash. Moving asks first. Nothing is
+  deleted permanently.
+
+Mail goes out through `smtp.itu.edu.tr:587` with STARTTLS and a verified certificate. Hidden
+files, key files and executables cannot be attached.
+
+### Mail reading scope
 
 Mail tools select `INBOX` or the existing sent folder with `readonly=True` and fetch
-content with `BODY.PEEK`. Use `mailbox="SENT"` for a UID from `mail_list_sent`,
-including when inspecting its attachment. The default is `INBOX`. Sent-folder
+content with `BODY.PEEK`. `mail_search` opens other folders the same way. Use
+`mailbox="SENT"` for a UID from `mail_list_sent`, and the returned `mailbox` for one from
+`mail_search`. The default is `INBOX`. Sent-folder
 discovery uses the IMAP role or a known existing name, including ITU's `sent-mail`.
 If discovery is ambiguous, set `NINOVA_MAIL_SENT_MAILBOX` in the process environment
 or an explicitly chosen environment file to the existing folder's display name.
 Listings use descending UID order, reflecting the order messages
 were added to that folder. Only copies saved on the IMAP server are available.
-They cannot send, delete, move, flag, or mark messages as read. Attachment inspection accepts
-only bounded PDF, JPEG, and PNG data and never executes files. Remote HTTP keeps all mail tools
+The reading tools cannot send, delete, move, flag, or mark messages as read. Attachment
+inspection accepts bounded PDF, DOCX, PPTX, TXT, CSV, MD, JPEG and PNG data and never executes files. Remote HTTP keeps all mail tools
 disabled unless `NINOVA_REMOTE_ENABLE_MAIL=1`; `NINOVA_REMOTE_ALLOWED_TOOLS` can further narrow
 the published tool set.
 
@@ -604,6 +632,9 @@ carriage return is prefixed with `'` and cannot run as a formula. Because it can
 file, the tool is not served on the remote HTTP transport.
 
 ### Public OBS and campus tools (no credentials)
+
+- `get_course_equivalences`: the official OBS equivalence table of a degree plan, which
+  shows the codes that count in place of a plan course.
 
 - `obs_search_courses` / `obs_get_course_prerequisites`
 - `get_public_course_schedule` / `get_public_course_prerequisites`

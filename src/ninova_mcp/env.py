@@ -47,6 +47,7 @@ AUTO_ENV_SAFE_KEYS: frozenset[str] = frozenset(
         "NINOVA_MAIL_USERNAME",
         "NINOVA_MAIL_PASSWORD",
         "NINOVA_MAIL_TIMEOUT_SECONDS",
+        "NINOVA_MAIL_DISPLAY_NAME",
         "NINOVA_LIBRARY_NAME",
         "NINOVA_LIBRARY_ID",
         "NINOVA_LIBRARY_PIN",
@@ -110,6 +111,7 @@ AUTO_ENV_BLOCKED_KEYS: frozenset[str] = frozenset(
         "NINOVA_ENV_FILE",
         # Account writes.
         "NINOVA_OBS_REGISTRATION_WRITES",
+        "NINOVA_MAIL_WRITES",
         # Signing in to a licensed third-party platform with the library account.
         "NINOVA_PROQUEST_ENABLE",
         "NINOVA_PROQUEST_DAILY_SEARCHES",

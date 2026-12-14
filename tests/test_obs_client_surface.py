@@ -83,6 +83,9 @@ OBS_PUBLIC_CLIENT_MEMBERS = {'__init__': "(self, session: 'requests.Session | No
  'get_course_schedule_by_crn': "(self, program_type: 'str', department: 'str', crn: 'str') -> 'dict[str, "
                                "Any]'",
  'get_degree_plan': "(self, plan_id: 'int | str') -> 'dict[str, Any]'",
+ 'equivalence_programs': "(self) -> 'list[dict[str, Any]]'",
+ 'get_equivalences': "(self, program: 'str', *, course_code: 'str | None' = None, plan: 'str | None' = None, "
+                     "plan_type: 'str' = 'Lisans') -> 'dict[str, Any]'",
  'get_postrequisites': "(self, course_id: 'int | str', progress: 'Callable[[float, float | None, str | "
                        "None], None] | None' = None) -> 'dict[str, Any]'",
  'get_prerequisite_detail': "(self, brans_kodu: 'str', ders_no: 'str') -> 'dict[str, Any]'",

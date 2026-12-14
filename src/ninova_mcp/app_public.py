@@ -425,6 +425,12 @@ class PublicCatalogToolsMixin:
             raise ObsError("ders_no boş olamaz; '223E' ya da 4901 gibi bir ders numarası verin.")
         return self.obs_public.get_prerequisite_detail(brans_kodu, number)
 
+    def get_course_equivalences(
+        self, program: str, course_code: str | None = None, plan: str | None = None, plan_type: str = "Lisans",
+    ) -> dict[str, Any]:
+        """Read which course codes OBS counts in place of a degree plan's courses."""
+        return self.obs_public.get_equivalences(program, course_code=course_code, plan=plan, plan_type=plan_type)
+
     def get_public_exam_schedule(self, department_code: str) -> dict[str, Any]:
         """Read the current public final-exam schedule for a course branch."""
         return self.itu_public.get_final_exam_schedule(department_code)

@@ -10,6 +10,7 @@ from __future__ import annotations
 import inspect
 import unittest
 
+from ninova_mcp.tool_registry import MAIL_WRITE_TOOL_NAMES
 from ninova_mcp.server import (
     LOCAL_TOOL_NAMES,
     MAIL_TOOL_NAMES,
@@ -242,7 +243,7 @@ class ToolRegistrationTests(unittest.TestCase):
         register_tools(fake, NinovaMcpApp(), ["mail_get_attachment"])
         self.assertFalse(fake.kwargs["structured_output"])
 
-    def test_all_mail_tools_are_annotated_read_only(self) -> None:
+    def test_mail_tools_are_annotated_read_only_except_the_write_tools(self) -> None:
         class FakeMcp:
             def __init__(self) -> None:
                 self.registered: dict[str, object] = {}
@@ -253,10 +254,10 @@ class ToolRegistrationTests(unittest.TestCase):
 
         fake = FakeMcp()
         register_tools(fake, NinovaMcpApp(), sorted(MAIL_TOOL_NAMES))
-        for tool_annotations in fake.registered.values():
-            self.assertTrue(tool_annotations.readOnlyHint)
-            self.assertFalse(tool_annotations.destructiveHint)
-            self.assertTrue(tool_annotations.idempotentHint)
+        for name, tool_annotations in fake.registered.items():
+            self.assertEqual(tool_annotations.readOnlyHint, name not in MAIL_WRITE_TOOL_NAMES)
+            self.assertEqual(tool_annotations.idempotentHint, name not in MAIL_WRITE_TOOL_NAMES)
+            self.assertEqual(tool_annotations.destructiveHint, name in {"mail_send", "mail_update"})
 
     def test_attachment_image_becomes_text_and_image_content(self) -> None:
         from mcp.server.fastmcp.utilities.types import Image

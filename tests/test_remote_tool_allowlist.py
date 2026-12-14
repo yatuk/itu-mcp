@@ -129,7 +129,7 @@ class RemoteToolAllowlistTests(unittest.TestCase):
 
         self.assertEqual(
             remote.NEVER_REMOTE_TOOL_NAMES,
-            {"submit_assignment", "obs_save_registration_draft"},
+            {"submit_assignment", "obs_save_registration_draft", "mail_send", "mail_update"},
         )
         for name in sorted(remote.NEVER_REMOTE_TOOL_NAMES):
             with self.subTest(name=name):

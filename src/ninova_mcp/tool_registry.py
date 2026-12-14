@@ -30,7 +30,15 @@ MAIL_TOOL_NAMES = {
     "mail_list_sent",
     "mail_get_message",
     "mail_get_attachment",
+    "mail_list_folders",
+    "mail_search",
+    "mail_get_thread",
+    "mail_save_draft",
+    "mail_send",
+    "mail_update",
 }
+# Off by default (NINOVA_MAIL_WRITES) and never offered by the remote server.
+MAIL_WRITE_TOOL_NAMES = {"mail_save_draft", "mail_send", "mail_update"}
 OBS_REGISTRATION_WRITE_TOOL_NAMES = {"obs_save_registration_draft"}
 REMOTE_EXCLUDED_TOOLS = {
     "download_resource",
@@ -62,6 +70,7 @@ REMOTE_EXCLUDED_TOOLS = {
     # With save=true it writes a file on the host, like download_resource.
     "export_table",
 }
+REMOTE_EXCLUDED_TOOLS |= MAIL_WRITE_TOOL_NAMES
 REMOTE_TOOL_NAMES: list[str] = [
     name for name in LOCAL_TOOL_NAMES if name not in REMOTE_EXCLUDED_TOOLS
 ]
@@ -85,6 +94,7 @@ STATEFUL_TOOL_NAMES = {
     "export_table",
 }
 STATEFUL_TOOL_NAMES |= SEAT_WATCH_STATEFUL_TOOL_NAMES
+STATEFUL_TOOL_NAMES |= MAIL_WRITE_TOOL_NAMES
 # Signs in to a third-party platform and counts against a daily search limit.
 STATEFUL_TOOL_NAMES.add("proquest_search")
-DESTRUCTIVE_TOOL_NAMES = {"submit_assignment", "obs_save_registration_draft"}
+DESTRUCTIVE_TOOL_NAMES = {"submit_assignment", "obs_save_registration_draft", "mail_send", "mail_update"}

@@ -20,6 +20,7 @@ import time  # noqa: F401
 from .obs_errors import ObsError
 from .obs_public_calendar import ObsPublicCalendar
 from .obs_public_degree_plans import ObsPublicDegreePlans
+from .obs_public_equivalences import ObsPublicEquivalences
 from .obs_public_prerequisites import ObsPublicPrerequisites
 from .obs_public_schedule import ObsPublicSchedule
 from .obs_redaction import (
@@ -64,7 +65,9 @@ class ObsClient(ObsStudentRecordsApi, ObsRegistrationApi):
     """
 
 
-class ObsPublicClient(ObsPublicPrerequisites, ObsPublicSchedule, ObsPublicCalendar, ObsPublicDegreePlans):
+class ObsPublicClient(
+    ObsPublicPrerequisites, ObsPublicSchedule, ObsPublicCalendar, ObsPublicDegreePlans, ObsPublicEquivalences,
+):
     """Client for OBS **public** (no-auth) endpoints: course catalog and prerequisites.
 
     These endpoints return HTML, not JSON, so parsing is handled by

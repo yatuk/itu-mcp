@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from ninova_mcp import toolsets
+from ninova_mcp.tool_registry import MAIL_WRITE_TOOL_NAMES
 from ninova_mcp.remote import _selected_remote_tool_names
 from ninova_mcp.server import (
     LOCAL_TOOL_NAMES,
@@ -280,7 +281,7 @@ class RemoteSelectionTests(_IsolatedEnvTestCase):
         self.assertEqual(set(_selected_remote_tool_names()), set(CORE_TOOL_NAMES))
         os.environ["NINOVA_REMOTE_ENABLE_MAIL"] = "1"
         self.assertEqual(
-            set(_selected_remote_tool_names()), _tools_of("core", "mail")
+            set(_selected_remote_tool_names()), _tools_of("core", "mail") - MAIL_WRITE_TOOL_NAMES
         )
 
     def test_allowed_tools_cannot_name_a_tool_in_a_disabled_toolset(self) -> None:

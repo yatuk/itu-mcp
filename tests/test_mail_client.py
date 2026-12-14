@@ -254,7 +254,7 @@ class ItuMailClientTests(unittest.TestCase):
 
     def test_invalid_mailbox_fails_before_connecting(self) -> None:
         client, _, factory = self.make_client()
-        for value in ("Trash", "ALL", "INBOX\r\nSTORE", "", None):
+        for value in ("INBOX\r\nSTORE", "x" * 201, "", None):
             with self.subTest(value=value):
                 with self.assertRaises(ItuMailError):
                     client.get_message("102", mailbox=value)
