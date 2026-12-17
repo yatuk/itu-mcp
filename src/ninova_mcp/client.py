@@ -100,6 +100,9 @@ class NinovaClient:
         self._replace_session()
         self.last_login_at: str | None = None
         self.login_method: str | None = None
+        # Set while a redirect loop is being recovered from, so the fresh
+        # login's own requests cannot start a second recovery.
+        self._recovering_redirect_loop = False
         self._min_request_interval = _request_delay_seconds()
         self._last_request_at = 0.0
         state_root = os.getenv("NINOVA_STATE_DIR")
@@ -504,7 +507,8 @@ class NinovaClient:
         def validate(candidate: str) -> None:
             self._check_host(candidate, hosts)
 
-        try:
+        def send() -> requests.Response:
+            # self.session is read on each call: a fresh login replaces it.
             return request_with_safe_redirects(
                 self.session,
                 method,
@@ -513,6 +517,33 @@ class NinovaClient:
                 body_hosts=body_hosts,
                 **kwargs,
             )
+
+        try:
+            return send()
+        except requests.TooManyRedirects as exc:
+            if method.upper() != "GET" or getattr(self, "_recovering_redirect_loop", False):
+                raise NinovaError(f"ITU request failed safely: {exc}") from exc
+            loop_error = exc
+        except requests.RequestException as exc:
+            raise NinovaError(f"ITU request failed safely: {exc}") from exc
+
+        # With stale cookies the İTÜ sign-on and Ninova can keep sending the
+        # request to each other instead of showing the login form, so the
+        # login-page check in get() never fires and every later request on this
+        # session loops the same way. Drop all cookies, log in from scratch
+        # once and send the request again. Only GETs are repeated.
+        self._recovering_redirect_loop = True
+        try:
+            self.login(force=True)
+        finally:
+            self._recovering_redirect_loop = False
+        try:
+            return send()
+        except requests.TooManyRedirects as exc:
+            raise NinovaError(
+                "ITU request failed safely: Ninova and the İTÜ sign-on kept redirecting to each "
+                f"other even after a fresh login ({exc})."
+            ) from loop_error
         except requests.RequestException as exc:
             raise NinovaError(f"ITU request failed safely: {exc}") from exc
 

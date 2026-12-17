@@ -27,6 +27,10 @@
 - `setup`, `connect` ve `doctor` terminalde logo, renk ve gerçek adımları sayan bir ilerleme çubuğu gösteriyor.
   Çıktı bir dosyaya ya da başka bir programa gidiyorsa düz metin kalıyor
 - Moodle takvimi 50'den yüksek sınırla istendiğinde hata veriyordu, düzeltildi
+- Çerezler bayatlayınca İTÜ girişi ile Ninova isteği birbirine geri yollayıp yönlendirme döngüsüne
+  giriyordu. Giriş formu hiç görünmediği için oturum yenilenmiyor, uzun çalışan sunucuda her Ninova ve
+  OBS isteği `refresh_session` çağrılana kadar aynı hatayla düşüyordu. Artık döngüde tüm çerezler atılıp
+  bir kez sıfırdan giriş yapılıyor ve istek tekrarlanıyor. Yalnızca GET istekleri tekrarlanır
 - Mail ekleri: PDF ve görsellerin yanında DOCX, PPTX, TXT, CSV ve MD de okunuyor
 
 ## v1.6.0
