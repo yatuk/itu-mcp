@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 SERVER_NAME = "itu-mcp"
-SERVER_VERSION = "1.7.0"
+SERVER_VERSION = "1.7.1"
 
 SERVER_INSTRUCTIONS = (
     "This connector reads the user's own İTÜ Ninova LMS and İTÜ OBS "

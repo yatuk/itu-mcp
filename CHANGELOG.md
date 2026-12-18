@@ -1,6 +1,6 @@
 # Changelog
 
-## Yayınlanmamış
+## v1.7.1
 
 ### Düzeltmeler
 
