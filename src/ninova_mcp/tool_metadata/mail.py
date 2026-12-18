@@ -12,6 +12,22 @@ _ADDRESSES = {"type": "array", "items": {"type": "string", "maxLength": 320}, "m
 _UID = {"type": "string", "pattern": "^[1-9][0-9]{0,19}$"}
 _COMPOSE_PROPERTIES: dict[str, Any] = {
     "body": {"type": "string", "maxLength": 50000, "description": "Plain text, without the quoted original."},
+    "html": {
+        "type": "string", "maxLength": 200000,
+        "description": (
+            "Optional formatted version of the same message, sent next to body. Use inline styles and "
+            "tables: mail programs drop <style> blocks unevenly and block outside images by default. "
+            "No scripts, frames, forms or javascript: links."
+        ),
+    },
+    "inline_images": {
+        "type": "array", "items": {"type": "string"}, "maxItems": 5,
+        "description": (
+            "Absolute paths of PNG, JPEG or GIF files (1 MB each) placed inside the mail, for a logo or a "
+            "signature. The html shows each one with src=\"cid:<file name>\". Unlike linked images they are "
+            "not blocked by the recipient's mail program."
+        ),
+    },
     "to": {**_ADDRESSES, "description": "Full addresses. For a reply the original sender is added automatically."},
     "cc": _ADDRESSES,
     "bcc": _ADDRESSES,

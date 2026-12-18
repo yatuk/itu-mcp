@@ -1,5 +1,14 @@
 # Changelog
 
+## Yayınlanmamış
+
+### İyileştirmeler
+
+- `mail_send` ve `mail_save_draft` düz metnin yanında biçimli (HTML) bir sürüm de gönderebiliyor. Düz metin
+  yedek olarak kalıyor; betik, çerçeve ve form içeren HTML reddediliyor
+- Biçimli maillere logo ya da imza görseli gömülebiliyor (`inline_images`). Gömülü görseller, dışarıdan
+  yüklenen görsellerin aksine mail programlarınca engellenmiyor
+
 ## v1.7.1
 
 ### Düzeltmeler

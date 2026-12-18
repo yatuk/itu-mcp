@@ -56,6 +56,12 @@ MAX_RECIPIENTS = 20
 MAX_ATTACHMENTS = 10
 MAX_TOTAL_ATTACHMENT_BYTES = 20 * 1024 * 1024
 MAX_BODY_CHARS = 50_000
+MAX_HTML_CHARS = 200_000
+MAX_INLINE_IMAGES = 5
+MAX_INLINE_IMAGE_BYTES = 1024 * 1024
+_INLINE_TYPES = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".gif": "gif"}
+# Mail programs drop these anyway; refusing them keeps a model from slipping active content in.
+_ACTIVE_HTML_RE = re.compile(r"<\s*(script|iframe|object|embed|form)\b|javascript\s*:", re.IGNORECASE)
 MAX_QUOTE_CHARS = 10_000
 MAX_UPDATE_UIDS = 50
 MAX_DIALOG_LINES = 40
@@ -91,6 +97,9 @@ class Outgoing:
     attachments: list[Attachment] = field(default_factory=list)
     forwarded: bytes | None = None
     in_reply_to: str = ""
+    html: str = ""
+    # Shown inside the HTML through src="cid:<file name>"; mail programs do not block them.
+    inline_images: list[Attachment] = field(default_factory=list)
     references: str = ""
 
     @property
@@ -102,7 +111,8 @@ class Outgoing:
         digest = hashlib.sha256()
         parts = [self.sender, *(",".join(x) for x in (self.to, self.cc, self.bcc)), self.subject, self.body]
         parts += [f"{a.name}:{hashlib.sha256(a.data).hexdigest()}" for a in self.attachments]
-        parts += [self.in_reply_to, hashlib.sha256(self.forwarded or b"").hexdigest()]
+        parts += [self.in_reply_to, hashlib.sha256(self.forwarded or b"").hexdigest(), self.html]
+        parts += [f"inline:{a.name}:{hashlib.sha256(a.data).hexdigest()}" for a in self.inline_images]
         for part in parts:
             raw = part.encode("utf-8", errors="surrogatepass")
             digest.update(len(raw).to_bytes(8, "big") + raw)
@@ -123,6 +133,15 @@ class Outgoing:
             message["In-Reply-To"] = self.in_reply_to
             message["References"] = self.references
         message.set_content(self.body)
+        if self.html:
+            # The plain text stays first: a program that cannot show HTML shows it.
+            message.add_alternative(self.html, subtype="html")
+            html_part = message.get_body(("html",))
+            for image in self.inline_images:
+                html_part.add_related(
+                    image.data, maintype="image", subtype=_INLINE_TYPES[Path(image.name).suffix.lower()],
+                    cid=f"<{image.name}>", filename=image.name, disposition="inline",
+                )
         for item in self.attachments:
             kind = mimetypes.guess_type(item.name)[0] or "application/octet-stream"
             maintype, subtype = kind.split("/", 1)
@@ -139,6 +158,8 @@ class Outgoing:
             "subject": self.subject, "body_text": self.body,
             "attachments": [{"filename": a.name, "path": a.path, "size_bytes": len(a.data)} for a in self.attachments],
             "forwards_original": self.forwarded is not None,
+            "html_chars": len(self.html),
+            "inline_images": [a.name for a in self.inline_images],
             "outside_itu": outside_itu(self.recipients),
         }
 
@@ -203,6 +224,29 @@ def read_attachments(paths: list[str] | None, state_dir: Path) -> list[Attachmen
     return result
 
 
+def read_inline_images(paths: list[str] | None, html: str, state_dir: Path) -> list[Attachment]:
+    """Images the HTML shows with src="cid:<file name>", read with the attachment rules."""
+    paths = paths or []
+    if paths and not html:
+        raise ItuMailError("inline_images need an html body that shows them with src=\"cid:<file name>\".")
+    if len(paths) > MAX_INLINE_IMAGES:
+        raise ItuMailError(f"At most {MAX_INLINE_IMAGES} inline images per message.")
+    images = read_attachments(paths, state_dir)
+    names = [image.name for image in images]
+    for image in images:
+        if Path(image.name).suffix.lower() not in _INLINE_TYPES:
+            raise ItuMailError(f"{image.name}: inline images must be PNG, JPEG or GIF.")
+        if len(image.data) > MAX_INLINE_IMAGE_BYTES:
+            raise ItuMailError(f"{image.name} is larger than 1 MB; shrink it first.")
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", image.name):
+            raise ItuMailError(f"{image.name}: use a plain file name (letters, digits, . _ -) for an inline image.")
+        if f"cid:{image.name}" not in html:
+            raise ItuMailError(f"The html body does not show {image.name}; use src=\"cid:{image.name}\".")
+    if len(set(names)) != len(names):
+        raise ItuMailError("Two inline images have the same file name.")
+    return images
+
+
 def own_address(client: ItuMailClient) -> str:
     address = client.username if "@" in client.username else f"{client.username}@itu.edu.tr"
     if not _ADDRESS_RE.match(address):
@@ -250,7 +294,8 @@ def compose(
     client: ItuMailClient, *, state_dir: Path, body: str, to: list[str] | None = None,
     cc: list[str] | None = None, bcc: list[str] | None = None, subject: str | None = None,
     attachments: list[str] | None = None, mode: str = "new", uid: str | None = None,
-    mailbox: str = "INBOX", quote_original: bool = True, draft: bool = False,
+    mailbox: str = "INBOX", quote_original: bool = True, draft: bool = False, html: str | None = None,
+    inline_images: list[str] | None = None,
 ) -> Outgoing:
     if mode not in MODES:
         raise ItuMailError(f"mode must be one of {', '.join(MODES)}.")
@@ -258,9 +303,15 @@ def compose(
     if len(text) > MAX_BODY_CHARS:
         raise ItuMailError(f"The message body is longer than {MAX_BODY_CHARS} characters.")
     title = " ".join(str(subject or "").split())
+    markup = str(html or "").strip()
+    if len(markup) > MAX_HTML_CHARS:
+        raise ItuMailError(f"The HTML body is longer than {MAX_HTML_CHARS} characters.")
+    if _ACTIVE_HTML_RE.search(markup):
+        raise ItuMailError("The HTML body may not contain scripts, frames, forms or javascript: links.")
     out = Outgoing(
         own_address(client), parse_addresses(to, "to"), parse_addresses(cc, "cc"), parse_addresses(bcc, "bcc"),
-        title, text, read_attachments(attachments, state_dir),
+        title, text, read_attachments(attachments, state_dir), html=markup,
+        inline_images=read_inline_images(inline_images, markup, state_dir),
     )
     if mode != "new":
         raw = _original(client, uid, mailbox)
@@ -332,6 +383,9 @@ def send_confirmation_message(out: Outgoing) -> str:
     lines += [f"Ek: {_clean(a.name)} ({len(a.data)} bayt), {_clean(a.path, 260)}" for a in out.attachments]
     if out.forwarded is not None:
         lines.append("Ek: iletilen özgün mail, kendi ekleriyle birlikte")
+    if out.html:
+        lines.append(f"Biçimli (HTML) sürüm de var, {len(out.html)} karakter. Aşağıda düz metin sürümü:")
+    lines += [f"Mailin içine gömülü görsel: {_clean(a.name)}, {_clean(a.path, 260)}" for a in out.inline_images]
     return "\n".join([*lines, "", *body, "", "Gönderilen mail geri alınamaz. Onaylıyor musunuz?"])
 
 

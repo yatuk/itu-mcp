@@ -344,6 +344,47 @@ class WriteTests(MailCase):
         self.assertEqual(str(parsed["From"]), f"Öğrenci Çınar <{ME}>")
         self.assertEqual(parsed["Subject"], "Ödev")
 
+    def test_html_goes_next_to_the_plain_text_and_changes_the_code(self) -> None:
+        plain = self.compose(to=["hoca@itu.edu.tr"])
+        rich = self.compose(to=["hoca@itu.edu.tr"], html="<p style='color:#062a54'><b>Merhaba</b></p>")
+        self.assertNotEqual(plain.code(), rich.code())
+        parsed = message_from_bytes(rich.message().as_bytes(), policy=policy.default)
+        self.assertEqual(parsed.get_content_type(), "multipart/alternative")
+        self.assertEqual(parsed.get_body(("plain",)).get_content().strip(), "Merhaba")
+        self.assertIn("<b>Merhaba</b>", parsed.get_body(("html",)).get_content())
+        self.assertIn("Biçimli (HTML)", mail_write.send_confirmation_message(rich))
+        for bad in ("<script>x</script>", "<a href='javascript:x'>a</a>", "<iframe src=x>", "<form>"):
+            with self.assertRaises(ItuMailError):
+                self.compose(to=["hoca@itu.edu.tr"], html=bad)
+
+    def test_html_with_an_attachment(self) -> None:
+        report = self.dir / "rapor.pdf"
+        report.write_bytes(b"%PDF-1")
+        out = self.compose(to=["hoca@itu.edu.tr"], html="<p>ek</p>", attachments=[str(report)])
+        parsed = message_from_bytes(out.message().as_bytes(), policy=policy.default)
+        self.assertEqual(parsed.get_content_type(), "multipart/mixed")
+        self.assertEqual([p.get_filename() for p in parsed.iter_attachments()], ["rapor.pdf"])
+        self.assertIsNotNone(parsed.get_body(("html",)))
+
+    def test_inline_logo_sits_inside_the_html(self) -> None:
+        logo = self.dir / "logo.png"
+        logo.write_bytes(b"\x89PNG\r\n\x1a\nfake")
+        html = "<table><tr><td><img src='cid:logo.png' width='96'></td><td>imza</td></tr></table>"
+        out = self.compose(to=["hoca@itu.edu.tr"], html=html, inline_images=[str(logo)])
+        parsed = message_from_bytes(out.message().as_bytes(), policy=policy.default)
+        related = next(p for p in parsed.walk() if p.get_content_type() == "multipart/related")
+        image = next(p for p in related.iter_parts() if p.get_content_type() == "image/png")
+        self.assertEqual((image["Content-ID"], image.get_content_disposition()), ("<logo.png>", "inline"))
+        self.assertEqual(parsed.get_body(("plain",)).get_content().strip(), "Merhaba")
+        self.assertNotEqual(out.code(), self.compose(to=["hoca@itu.edu.tr"], html=html).code())
+        for bad in ({"html": "<p>logo yok</p>"}, {"html": ""}):
+            with self.assertRaises(ItuMailError):
+                self.compose(to=["hoca@itu.edu.tr"], inline_images=[str(logo)], **bad)
+        big = self.dir / "big.png"
+        big.write_bytes(b"0" * (1024 * 1024 + 1))
+        with self.assertRaises(ItuMailError):
+            self.compose(to=["hoca@itu.edu.tr"], html="<img src='cid:big.png'>", inline_images=[str(big)])
+
     def test_draft_is_saved_and_not_sent(self) -> None:
         result = mail_write.save_draft(self.client, self.compose(draft=True, subject="Yarım"))
         self.assertEqual((result["saved"], result["sent"]), (True, False))

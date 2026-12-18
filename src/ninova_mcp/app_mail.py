@@ -112,13 +112,15 @@ class MailToolsMixin:
         uid: str | None = None,
         mailbox: str = "INBOX",
         quote_original: bool = True,
+        html: str | None = None,
+        inline_images: list[str] | None = None,
     ) -> dict[str, Any]:
         """Save a new message, reply or forward in the Drafts folder."""
         mail_write.require_writes_enabled()
         return mail_write.save_draft(self.mail, mail_write.compose(
             self.mail, state_dir=self.state_dir, body=body, to=to, cc=cc, bcc=bcc, subject=subject,
             attachments=attachments, mode=mode, uid=uid, mailbox=mailbox, quote_original=quote_original,
-            draft=True,
+            draft=True, html=html, inline_images=inline_images,
         ))
 
     def mail_send(
@@ -135,6 +137,8 @@ class MailToolsMixin:
         quote_original: bool = True,
         confirm: bool = False,
         confirmation_code: str | None = None,
+        html: str | None = None,
+        inline_images: list[str] | None = None,
     ) -> dict[str, Any]:
         """Preview, then send, a new message, reply or forward."""
         mail_write.require_writes_enabled()
@@ -143,6 +147,7 @@ class MailToolsMixin:
             mail_write.compose(
                 self.mail, state_dir=self.state_dir, body=body, to=to, cc=cc, bcc=bcc, subject=subject,
                 attachments=attachments, mode=mode, uid=uid, mailbox=mailbox, quote_original=quote_original,
+                html=html, inline_images=inline_images,
             ),
             confirm=confirm is True,
             confirmation_code=confirmation_code,
