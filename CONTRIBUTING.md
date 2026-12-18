@@ -36,7 +36,7 @@ Testler ağa çıkmaz ve gerçek hesap istemez. Depo kökünde kendi `.env` dosy
 
 ## Dal ve PR
 
-- Çalışmanı `development` dalından ayırdığın bir dalda yap, PR'ı da `development` dalına aç. `main` yalnızca yayınlanmış sürümleri taşır.
+- Çalışmanı `main` dalından ayırdığın bir dalda yap, PR'ı da `main` dalına aç. Sürümler `main` üzerinden etiketle yayınlanır; `development` dalı artık kullanılmıyor.
 - Bir PR tek bir iş yapsın. Hata düzeltmesiyle yeniden düzenlemeyi aynı PR'a koyma.
 - Commit mesajları Türkçe ve `tür: ne değişti` biçiminde: `fix: ...`, `feat: ...`, `docs: ...`, `test: ...`, `ci: ...`.
 - Kullanıcının göreceği her değişikliği `CHANGELOG.md` içindeki en üst bölüme ekle.
