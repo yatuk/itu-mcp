@@ -146,6 +146,31 @@ class SsoRedirectLoopTests(unittest.TestCase):
         self.assertNotIn("subSessionId", "".join(logs.output))
         self.assertNotIn("ReturnUrl", "".join(logs.output))
 
+    def test_a_loop_that_keeps_going_sends_the_password_once_per_cooldown(self) -> None:
+        from ninova_mcp import client as client_module
+
+        client, adapter = self.client(course_keeps_looping=True)
+        clock = [1000.0]
+        self.enterContext(patch.object(client_module.time, "monotonic", side_effect=lambda: clock[0]))
+
+        for _ in range(5):
+            with self.assertRaises(NinovaError):
+                client.get_html("/Sinif/1.2")
+        self.assertEqual(len(self.password_posts(adapter)), 1)
+        with self.assertRaisesRegex(NinovaError, "refresh_session"):
+            client.get_html("/Sinif/1.2")
+
+        clock[0] += client_module.REDIRECT_RECOVERY_COOLDOWN_SECONDS + 1
+        with self.assertRaises(NinovaError):
+            client.get_html("/Sinif/1.2")
+        self.assertEqual(len(self.password_posts(adapter)), 2)
+
+    def test_refresh_session_still_signs_in_during_the_cooldown(self) -> None:
+        client, adapter = self.client(course_keeps_looping=True)
+        with self.assertRaises(NinovaError):
+            client.get_html("/Sinif/1.2")
+        client.login(force=True)
+        self.assertEqual(len(self.password_posts(adapter)), 2)
 
 class RepeatLimitTests(unittest.TestCase):
     """A normal sign-in passes a page twice; only a third visit is a loop."""

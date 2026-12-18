@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 import re
 import time
@@ -53,6 +54,8 @@ SSO_LOGIN_HOST = "girisv3.itu.edu.tr"
 # the sign-on, girisv3/Login.aspx before and after its cookie check. A third
 # visit is a loop, even though the sign-on puts a new subSessionId in every hop.
 REDIRECT_REPEAT_LIMIT = 3
+# At most one automatic fresh login per this many seconds, see _safe_request.
+REDIRECT_RECOVERY_COOLDOWN_SECONDS = 300.0
 _LOG = logging.getLogger(__name__)
 
 
@@ -116,6 +119,9 @@ class NinovaClient:
         # Set while a redirect loop is being recovered from, so the fresh
         # login's own requests cannot start a second recovery.
         self._recovering_redirect_loop = False
+        # Until this monotonic time a redirect loop fails at once instead of
+        # starting another fresh login (see _safe_request).
+        self._redirect_recovery_blocked_until = 0.0
         self._min_request_interval = _request_delay_seconds()
         self._last_request_at = 0.0
         state_root = os.getenv("NINOVA_STATE_DIR")
@@ -538,6 +544,16 @@ class NinovaClient:
             _log_redirect_loop(method, exc)
             if method.upper() != "GET" or getattr(self, "_recovering_redirect_loop", False):
                 raise NinovaError(f"ITU request failed safely: {exc}") from exc
+            wait = getattr(self, "_redirect_recovery_blocked_until", 0.0) - time.monotonic()
+            if wait > 0:
+                # A fresh login sends the password. While the İTÜ side keeps
+                # looping, logging in on every request would send it again and
+                # again, so at most one automatic attempt is made per cooldown.
+                raise NinovaError(
+                    "ITU request failed safely: Ninova and the İTÜ sign-on are still redirecting to each "
+                    f"other. The next automatic sign-in is allowed in {math.ceil(wait)} s; refresh_session "
+                    f"signs in now. ({exc})"
+                ) from exc
             loop_error = exc
         except requests.RequestException as exc:
             raise NinovaError(f"ITU request failed safely: {exc}") from exc
@@ -547,6 +563,7 @@ class NinovaClient:
         # login-page check in get() never fires and every later request on this
         # session loops the same way. Drop all cookies, log in from scratch
         # once and send the request again. Only GETs are repeated.
+        self._redirect_recovery_blocked_until = time.monotonic() + REDIRECT_RECOVERY_COOLDOWN_SECONDS
         self._recovering_redirect_loop = True
         try:
             self.login(force=True)
