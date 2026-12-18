@@ -133,6 +133,57 @@ class SsoRedirectLoopTests(unittest.TestCase):
         self.assertEqual(sum(1 for item in adapter.requests if item.method == "POST"), 1)
         self.assertEqual(self.password_posts(adapter), [])
 
+    def test_loop_is_caught_on_the_third_visit_and_logged_without_queries(self) -> None:
+        client, adapter = self.client(course_keeps_looping=True)
+
+        with self.assertLogs("ninova_mcp.client", level="WARNING") as logs, self.assertRaises(NinovaError):
+            client.get_html("/Sinif/1.2")
+
+        # Without the repeat limit each of the two attempts walks ten hops.
+        course_hops = [url for url in adapter.urls if "/Login.aspx" in url and "ninova" in url]
+        self.assertLess(len(course_hops), 10)
+        self.assertIn("ninova.itu.edu.tr/Login.aspx > girisv3.itu.edu.tr/Login.aspx", logs.output[0])
+        self.assertNotIn("subSessionId", "".join(logs.output))
+        self.assertNotIn("ReturnUrl", "".join(logs.output))
+
+
+class RepeatLimitTests(unittest.TestCase):
+    """A normal sign-in passes a page twice; only a third visit is a loop."""
+
+    @staticmethod
+    def follow(chain: list[str], limit: int | None):
+        from ninova_mcp.http_security import request_with_safe_redirects
+
+        class Response(requests.Response):
+            def close(self) -> None:
+                pass
+
+        class Session:
+            def request(self, method, url, **kwargs):
+                response = Response()
+                response.url = url
+                index = int(url.rsplit("=", 1)[1])
+                if index + 1 < len(chain):
+                    response.status_code = 302
+                    response.headers["Location"] = f"{chain[index + 1]}?step={index + 1}"
+                else:
+                    response.status_code = 200
+                return response
+
+        return request_with_safe_redirects(
+            Session(), "GET", f"{chain[0]}?step=0", validate_url=lambda url: None, repeat_limit=limit,
+        )
+
+    def test_two_visits_pass_and_a_fresh_query_does_not_hide_a_loop(self) -> None:
+        from ninova_mcp.http_security import RedirectChainError
+
+        login, sign_on = NINOVA + "/Login.aspx", "https://girisv3.itu.edu.tr/Login.aspx"
+        self.assertEqual(self.follow([login, sign_on, sign_on, login, DASHBOARD], 3).status_code, 200)
+        with self.assertRaises(RedirectChainError) as caught:
+            self.follow([login, sign_on] * 4 + [DASHBOARD], 3)
+        self.assertEqual(caught.exception.chain[-1], "ninova.itu.edu.tr/Login.aspx")
+        self.assertEqual(len(caught.exception.chain), 5)
+        self.assertEqual(self.follow([login, sign_on] * 4 + [DASHBOARD], None).status_code, 200)
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import re
 import time
@@ -48,6 +49,18 @@ LOGIN_URL_RE = re.compile(r"girisv3\.itu\.edu\.tr/Login\.aspx", re.IGNORECASE)
 # HELP_DESK_HOST is HELP_BASE in help_tickets.
 NINOVA_HOST = "ninova.itu.edu.tr"
 SSO_LOGIN_HOST = "girisv3.itu.edu.tr"
+# A sign-in passes each page at most twice: ninova/Login.aspx before and after
+# the sign-on, girisv3/Login.aspx before and after its cookie check. A third
+# visit is a loop, even though the sign-on puts a new subSessionId in every hop.
+REDIRECT_REPEAT_LIMIT = 3
+_LOG = logging.getLogger(__name__)
+
+
+def _log_redirect_loop(method: str, exc: Exception) -> None:
+    """Record where a loop went, for finding the İTÜ-side trigger. No query strings, no cookies."""
+    chain = getattr(exc, "chain", None)
+    if chain:
+        _LOG.warning("Redirect loop on %s: %s", method.upper(), " > ".join(chain))
 SSO_LOGIN_PATH = "/login.aspx"
 PORTAL_HOST = "portal.itu.edu.tr"
 OBS_HOST = "obs.itu.edu.tr"
@@ -515,12 +528,14 @@ class NinovaClient:
                 url,
                 validate_url=validate,
                 body_hosts=body_hosts,
+                repeat_limit=REDIRECT_REPEAT_LIMIT,
                 **kwargs,
             )
 
         try:
             return send()
         except requests.TooManyRedirects as exc:
+            _log_redirect_loop(method, exc)
             if method.upper() != "GET" or getattr(self, "_recovering_redirect_loop", False):
                 raise NinovaError(f"ITU request failed safely: {exc}") from exc
             loop_error = exc
@@ -540,6 +555,7 @@ class NinovaClient:
         try:
             return send()
         except requests.TooManyRedirects as exc:
+            _log_redirect_loop(method, exc)
             raise NinovaError(
                 "ITU request failed safely: Ninova and the İTÜ sign-on kept redirecting to each "
                 f"other even after a fresh login ({exc})."
