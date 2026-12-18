@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 import requests
 from urllib3.exceptions import LocationParseError
@@ -160,6 +160,23 @@ def require_https_host(
     return target
 
 
+class RedirectChainError(requests.TooManyRedirects):
+    """Too many redirects, or one page reached again and again.
+
+    ``chain`` lists the hops as ``host/path``. Query strings are left out:
+    sign-on redirects carry one-time session codes in them.
+    """
+
+    def __init__(self, message: str, chain: list[str]) -> None:
+        super().__init__(message)
+        self.chain = chain
+
+
+def _hop(url: str) -> str:
+    parts = urlsplit(url)
+    return f"{parts.hostname or ''}{parts.path or '/'}"
+
+
 def request_with_safe_redirects(
     session: requests.Session,
     method: str,
@@ -168,6 +185,7 @@ def request_with_safe_redirects(
     validate_url: Callable[[str], None],
     max_redirects: int = DEFAULT_MAX_REDIRECTS,
     body_hosts: Collection[str] | None = None,
+    repeat_limit: int | None = None,
     **kwargs: Any,
 ) -> requests.Response:
     """Send a request while validating every destination in advance.
@@ -182,6 +200,10 @@ def request_with_safe_redirects(
     names the only hosts that may receive a request body (form data, files,
     JSON): a request carrying one to any other host is refused, which also
     stops a 307/308 redirect from replaying a login form or an upload elsewhere.
+    ``repeat_limit``, when given, stops as soon as one page (host and path,
+    without the query) would be requested that many times in the chain: a
+    loop whose every hop carries a fresh query is caught early instead of
+    after ``max_redirects`` requests.
     """
 
     request_kwargs = dict(kwargs)
@@ -196,6 +218,7 @@ def request_with_safe_redirects(
             raise UnsafeUrlError("URL and query parameters do not prepare to a stable URL.")
         request_kwargs["params"] = params
     history: list[requests.Response] = []
+    chain = [_hop(current.url)]
 
     for redirect_count in range(max_redirects + 1):
         validate_url(current.url)
@@ -223,9 +246,7 @@ def request_with_safe_redirects(
             return response
         if redirect_count >= max_redirects:
             response.close()
-            raise requests.TooManyRedirects(
-                f"Exceeded {max_redirects} redirects for {url}"
-            )
+            raise RedirectChainError(f"Exceeded {max_redirects} redirects for {url}", chain)
 
         try:
             reject_unsafe_url_text(
@@ -259,5 +280,10 @@ def request_with_safe_redirects(
         response.close()
         current = target
         send_url = target.url
+        chain.append(_hop(target.url))
+        if repeat_limit is not None and chain.count(chain[-1]) >= repeat_limit:
+            raise RedirectChainError(
+                f"Redirect loop: {chain[-1]} was reached {repeat_limit} times for {url}", chain,
+            )
 
-    raise requests.TooManyRedirects(f"Exceeded {max_redirects} redirects for {url}")
+    raise RedirectChainError(f"Exceeded {max_redirects} redirects for {url}", chain)

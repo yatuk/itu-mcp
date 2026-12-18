@@ -101,6 +101,20 @@ read from the process environment only and are never loaded from a `.env` file, 
 a file in the working directory cannot redirect them. Leave them unset unless you
 run your own copy of the data.
 
+### İTÜ sign-on cookies
+
+Measured on 2026-12-18. A sign-in leaves two cookies on each of the two hosts, both host-only:
+`ASP.NET_SessionId` and `ITUGirisV3` on `ninova.itu.edu.tr`, and the same two plus `cookieCheck`
+on `girisv3.itu.edu.tr`. When Ninova's own `ITUGirisV3` is missing or damaged, the sign-on host
+hands out a new one in four hops without asking for the password; when both are damaged the login
+form appears. None of nine combinations of missing or damaged cookies produced a redirect loop, so
+the loop the client recovers from depends on server-side state. The recovery therefore drops the
+cookies of both hosts. A sign-in passes each page at most twice and the sign-on puts a new
+`subSessionId` in every hop, which is why a loop is detected by page, not by full address.
+
+`ITUGirisV3` is set without the `HttpOnly` and `Secure` attributes, so a script on an İTÜ page can
+read it. That is on İTÜ's side; this server never returns cookie values.
+
 ### Sending mail
 
 The assistant that writes a mail also reads mail from strangers, and a message can try to

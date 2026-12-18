@@ -1,5 +1,20 @@
 # Changelog
 
+## Yayınlanmamış
+
+### Düzeltmeler
+
+- Çerezler bayatlayınca İTÜ girişi ile Ninova isteği birbirine geri yollayıp yönlendirme döngüsüne
+  giriyordu. Giriş formu hiç görünmediği için oturum yenilenmiyor, uzun çalışan sunucuda her Ninova ve
+  OBS isteği `refresh_session` çağrılana kadar aynı hatayla düşüyordu. Artık döngüde tüm çerezler atılıp
+  bir kez sıfırdan giriş yapılıyor ve istek tekrarlanıyor. Yalnızca GET istekleri tekrarlanır
+- Döngü aynı sayfa üçüncü kez görülünce yakalanıyor; İTÜ'ye boşuna on istek gitmiyor. Normal girişte bir
+  sayfa en çok iki kez görülüyor. Giriş sitesi her adımda yeni bir oturum kodu ürettiği için adresler
+  hiç tekrar etmiyor, bu yüzden sayfa olarak sayılıyor
+- Döngü sürerse beş dakikada en fazla bir kez otomatik giriş yapılıyor, şifre art arda gönderilmiyor.
+  `refresh_session` beklemeden giriş yapar
+- Döngü olduğunda geçtiği sayfalar sorgu kısmı olmadan loga yazılıyor
+
 ## v1.7.0
 
 ### Yeni araçlar
