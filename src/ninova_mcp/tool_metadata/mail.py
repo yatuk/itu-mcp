@@ -20,6 +20,14 @@ _COMPOSE_PROPERTIES: dict[str, Any] = {
             "No scripts, frames, forms or javascript: links."
         ),
     },
+    "formatted": {
+        "type": "boolean", "default": False,
+        "description": (
+            "Send body as a formatted card with the İTÜ logo and a signature built from the student's OBS "
+            "record (name, department, student number, İTÜ address). Ask the user before the first preview "
+            "whether they want it; leave html empty when this is true."
+        ),
+    },
     "inline_images": {
         "type": "array", "items": {"type": "string"}, "maxItems": 5,
         "description": (

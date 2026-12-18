@@ -504,6 +504,19 @@ sender name.
 Mail goes out through `smtp.itu.edu.tr:587` with STARTTLS and a verified certificate. Hidden
 files, key files and executables cannot be attached.
 
+Both writing tools take `html` for a formatted version next to the plain text, and
+`inline_images` for PNG, JPEG or GIF files shown with `src="cid:<file name>"`. Images placed
+in the mail this way are not blocked by the recipient's mail program, unlike linked ones.
+
+`formatted=true` does this for you: the text goes into a card with the İTÜ logo and a
+signature built from your OBS record (name, department, student number, İTÜ address). The
+logos come from İTÜ's official corporate identity pack, downloaded from `www.itu.edu.tr` on
+the first formatted mail and kept under `downloads/mail-assets`; if the download fails, the
+card is sent without them. OBS has no personal website, so add one with
+`NINOVA_MAIL_SIGNATURE_WEBSITE` or `{"website": "https://..."}` in
+`~/.ninova_state/mail-signature.json`; only `https://` addresses are used. The server asks
+the assistant to offer this choice before the first preview of a new message.
+
 ### Mail reading scope
 
 Mail tools select `INBOX` or the existing sent folder with `readonly=True` and fetch

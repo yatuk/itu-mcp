@@ -8,6 +8,10 @@
   yedek olarak kalıyor; betik, çerçeve ve form içeren HTML reddediliyor
 - Biçimli maillere logo ya da imza görseli gömülebiliyor (`inline_images`). Gömülü görseller, dışarıdan
   yüklenen görsellerin aksine mail programlarınca engellenmiyor
+- `formatted=true` maili İTÜ logolu bir karta koyuyor ve altına OBS'den alınan imzayı ekliyor: ad, bölüm,
+  öğrenci numarası ve İTÜ adresi. Logolar İTÜ'nün resmi kurumsal kimlik paketinden ilk kullanımda indiriliyor.
+  Kişisel site `NINOVA_MAIL_SIGNATURE_WEBSITE` ya da `mail-signature.json` ile eklenebiliyor. Asistan yeni
+  bir maili önizlemeden önce biçimli mi düz mü gönderileceğini soruyor
 
 ## v1.7.1
 

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from . import mail_search, mail_write
+from . import mail_search, mail_signature, mail_write
 from .mail_client import ItuMailClient
 
 
@@ -15,6 +15,19 @@ class MailToolsMixin:
 
     mail: ItuMailClient
     state_dir: Path
+    obs: Any
+
+    def _formatted(
+        self, formatted: bool, body: str, html: str | None, inline_images: list[str] | None,
+    ) -> tuple[str, str | None, list[str] | None]:
+        """With formatted=true the body goes into the İTÜ card with the OBS signature."""
+        if formatted is not True:
+            return body, html, inline_images
+        if html:
+            raise mail_write.ItuMailError("Use either formatted or your own html, not both.")
+        signature = mail_signature.signature_from_obs(self.obs, mail_write.own_address(self.mail), self.state_dir)
+        text, card, logos = mail_signature.format_message(body, signature, self.state_dir)
+        return text, card, logos + list(inline_images or [])
 
     def mail_status(self) -> dict[str, Any]:
         """Check the read-only İTÜ Mail connection and inbox counts."""
@@ -114,9 +127,11 @@ class MailToolsMixin:
         quote_original: bool = True,
         html: str | None = None,
         inline_images: list[str] | None = None,
+        formatted: bool = False,
     ) -> dict[str, Any]:
         """Save a new message, reply or forward in the Drafts folder."""
         mail_write.require_writes_enabled()
+        body, html, inline_images = self._formatted(formatted, body, html, inline_images)
         return mail_write.save_draft(self.mail, mail_write.compose(
             self.mail, state_dir=self.state_dir, body=body, to=to, cc=cc, bcc=bcc, subject=subject,
             attachments=attachments, mode=mode, uid=uid, mailbox=mailbox, quote_original=quote_original,
@@ -139,9 +154,11 @@ class MailToolsMixin:
         confirmation_code: str | None = None,
         html: str | None = None,
         inline_images: list[str] | None = None,
+        formatted: bool = False,
     ) -> dict[str, Any]:
         """Preview, then send, a new message, reply or forward."""
         mail_write.require_writes_enabled()
+        body, html, inline_images = self._formatted(formatted, body, html, inline_images)
         return mail_write.send(
             self.mail,
             mail_write.compose(
