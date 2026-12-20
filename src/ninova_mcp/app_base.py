@@ -267,6 +267,10 @@ class AppBase:
             self._physics_pool._cache.clear()
         if self._hocametre is not None:
             self._hocametre._cache.clear()
+        for name in ("_itu_akademi", "_itu_parttime"):
+            client = getattr(self, name, None)
+            if client is not None:
+                client._cache.clear()
         if self._archive is not None:
             self._archive._cache.clear()
         if self._prereq_crosscheck is not None:

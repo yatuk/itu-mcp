@@ -182,6 +182,17 @@ TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
             "get_itu_announcements",
         ),
     ),
+    "itu_sites": (
+        "Other İTÜ sites, no login: İTÜ Akademi staff profiles, part-time student jobs",
+        (
+            "akademi_search_people",
+            "akademi_get_profile",
+            "akademi_stats",
+            "parttime_list_announcements",
+            "parttime_get_rules",
+            "parttime_list_units",
+        ),
+    ),
     "library": (
         "Library: catalog search, availability, account, loans",
         (
