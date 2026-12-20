@@ -172,7 +172,7 @@ OBS_TOOLS: list[dict[str, Any]] = [
                     "minimum": 0.0,
                     "maximum": 1.0,
                     "default": 0.30,
-                    "description": "Assumed maximum allowed absence ratio for risk calculation (default 0.30 = 30%).",
+                    "description": "Absence ratio used for courses without their own rule in attendance-rules.json (default 0.30 = 30%).",
                 },
                 "include_raw": include_raw_property("obs_get_attendance"),
             },
@@ -263,7 +263,11 @@ OBS_TOOLS: list[dict[str, Any]] = [
             "the physics pool site's own record and its minimum-lecture rule for FIZ courses. Use it for 'how "
             "many absences do I have left' and 'can I skip this class'. Each course has a ready Turkish "
             "summary and risk (critical, warning, ok, unknown). unknown means no attendance was entered, not "
-            "zero absences. The limit is an assumption (max_absence_ratio, 30% of the term): say so. For the "
+            "zero absences. A course's limit comes from attendance-rules.json when it has a rule there "
+            "(minimum sessions, maximum hours or a ratio; the entry's rule field says which), otherwise from "
+            "max_absence_ratio (30% of the term), which is an assumption: say so. Add/drop weeks are not "
+            "counted, internship courses are skipped (skipped: internship) and for FIZ courses the physics pool "
+            "record decides (attendance_source). For the "
             "session-by-session record of one course use obs_get_attendance."
         ),
         "inputSchema": {
