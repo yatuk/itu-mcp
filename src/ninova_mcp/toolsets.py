@@ -120,7 +120,8 @@ TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
         ),
     ),
     "portal": (
-        "Portal (login): campus card, cafeteria menu, notifications, help tickets, cloud and mail quota",
+        "Portal (login): campus card, cafeteria menu, notifications, help tickets, cloud and mail quota, "
+        "campus events, internships, scholarships, dorm",
         (
             "obs_get_campus_card",
             "get_cafeteria_menu",
@@ -128,6 +129,10 @@ TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
             "obs_get_help_tickets",
             "get_help_ticket",
             "obs_get_cloud_quota",
+            "get_campus_events",
+            "portal_get_internship_announcements",
+            "portal_get_scholarships",
+            "portal_get_dorm_applications",
         ),
     ),
     "planning": (

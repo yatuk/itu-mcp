@@ -713,7 +713,33 @@ with no mark yet is `not_entered`, never an absence. A sample is in
   month/day/year (checked against a live ticket). Timestamps use the source's local
   time without assuming a timezone. Detail reads share the course-cache TTL
   (60 seconds by default).
-- `obs_get_cloud_quota`
+- `obs_get_cloud_quota(include_accounts=false)`: mail and cloud storage quota. With
+  `include_accounts=true` the Portal account widget (`GetUserAccountInfo`) is read too and
+  `accounts` says whether the Kovan and Skype accounts are active.
+- `get_campus_events(event_id, limit=10)`: the campus events the Portal lists
+  (`GetEtkinlik`, about ten). `listed_date` is the date the Portal prints next to an event,
+  which for some events is the publication date. With `event_id` the tool reads that
+  event's page on `etkinlik.itu.edu.tr` instead: `start` and `end` (ISO, UTC+3), place,
+  category and description. That site is public: the request uses a fresh session with
+  no cookies, only HTTPS on that one host is allowed, and every redirect is checked.
+- `portal_get_internship_announcements(sections)`: the Portal internship pages, read as
+  HTML (ASP.NET pages, no JSON service). `announcements` (staj-duyuru.aspx) lists the
+  faculty's announcements from the `.doc-detail` data attributes; `info`
+  (staj-bilgileri.aspx) lists each internship with company, type, scope, days, dates,
+  status, validity and its documents (`done`, `uploaded_at`, `upload_open`, upload
+  window); `rules` (staj-esaslari.aspx) gives each active program's rules and
+  `rules_entered=false` when none are in the system. A section that fails is reported
+  with `status: "unavailable"` and the others are still returned. Nothing is uploaded,
+  downloaded or posted.
+- `portal_get_scholarships()`: scholarship applications (burs-islemleri/) and the
+  scholarships registered in the system (aktif-burslar.aspx). Rows are keyed `faculty`,
+  `stage`, `status`, `date` and `name`, `faculty`, `start_date`, `duration`, `amount`.
+  The page's own "no records" line is returned as `empty_message`, its alert boxes
+  (such as the application deadline) as `notices`.
+- `portal_get_dorm_applications()`: dorm assignment history (/apps/yurt/) and the dorm
+  application history page. Columns of a non-empty table were not seen on a live
+  account, so rows are keyed by a slug of each header. When the history page carries
+  neither a table nor a message, `empty_message` says so.
 - `obs_simulate_cumulative_gpa(projected_grades, default_grade, extra_courses, semester)`: projects the cumulative GPA from the student's own record; a retake replaces the earlier grade; read-only estimate
 - `obs_calculate_gpa(projected_grades)` — projected values override existing grades
 - `calculate_target_gpa` — aggregate target-GPA estimate without reading OBS

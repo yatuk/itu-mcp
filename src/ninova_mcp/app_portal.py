@@ -75,6 +75,8 @@ class PortalToolsMixin:
             "GetBalance",
             "GetQuota",
             "GetQuotaEski",
+            "GetEtkinlik",
+            "GetUserAccountInfo",
         }
         if operation not in allowed:
             raise NinovaError(f"Portal operation not allowed: {operation}")
@@ -411,8 +413,146 @@ class PortalToolsMixin:
         payload["untrusted_external_content"] = True
         return payload
 
-    def obs_get_cloud_quota(self) -> dict[str, Any]:
-        """Read İTÜ Mail and İTÜ Bulut storage quota from the Portal (requires login)."""
-        from .portal_data import storage_quota
+    def obs_get_cloud_quota(self, include_accounts: bool = False) -> dict[str, Any]:
+        """Read İTÜ Mail and İTÜ Bulut storage quota from the Portal (requires login).
 
-        return storage_quota(self._get_portal_json)
+        With ``include_accounts`` the Portal's account widget is read too: whether
+        the Kovan and Skype accounts are active.
+        """
+        from .portal_data import PortalUnreachableError, account_status, portal_call, storage_quota
+
+        result = storage_quota(self._get_portal_json)
+        if include_accounts:
+            try:
+                result["accounts"] = account_status(portal_call(self._get_portal_json, "GetUserAccountInfo"))
+            except PortalUnreachableError:
+                raise
+            except (NinovaError, ValueError):
+                result["accounts"] = {
+                    "available": False, "error": "The Portal could not retrieve account status.",
+                }
+        return result
+
+    # -- pages without a JSON service -------------------------------------
+
+    def _portal_section(self, path: str, parse: Any) -> dict[str, Any]:
+        """Read one Portal page; a failure is reported in the section, not raised."""
+        from requests import RequestException
+
+        from .portal_pages import PORTAL
+
+        source = PORTAL + path
+        try:
+            html, url = self.client.get_portal_html(path)
+            section = parse(html)
+        except (NinovaError, RequestException, ValueError) as exc:
+            from .portal_data import _unreachable
+
+            unreachable = _unreachable(exc)
+            if unreachable is not None:
+                raise unreachable from exc
+            return {"status": "unavailable", "error": str(exc)[:300], "source": source}
+        return {"status": "ok", **section, "source": url}
+
+    def get_campus_events(self, event_id: str | None = None, limit: int = 10) -> dict[str, Any]:
+        """Campus events the Portal lists, or one event's public detail page."""
+        from .portal_data import portal_call
+        from .portal_pages import campus_events, event_detail_url, fetch_event_detail
+
+        if event_id is not None:
+            if event_detail_url(event_id) is None:
+                raise NinovaError("event_id must be the numeric id of a listed event (the id field).")
+            return {
+                "event": fetch_event_detail(str(event_id).strip()),
+                "source": "etkinlik.itu.edu.tr (public page, no login)",
+                "untrusted_external_content": True,
+            }
+        events = campus_events(portal_call(self._get_portal_json, "GetEtkinlik"))
+        selected = events[:max(1, min(int(limit), 50))]
+        return {
+            "count": len(selected),
+            "total_count": len(events),
+            "events": selected,
+            "listed_date_note": (
+                "listed_date is the date the Portal prints next to the event; for some events it is "
+                "the publication date. Pass event_id for the event's own start, end and place."
+            ),
+            "source": "portal.itu.edu.tr/GetEtkinlik",
+            "untrusted_external_content": True,
+        }
+
+    def portal_get_internship_announcements(
+        self, sections: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Portal internship pages: faculty announcements, the student's internships, program rules."""
+        from .portal_pages import (
+            INTERNSHIP_ANNOUNCEMENTS_PATH, INTERNSHIP_INFO_PATH, INTERNSHIP_RULES_PATH,
+            parse_internship_announcements, parse_internship_info, parse_internship_rules,
+        )
+
+        pages = {
+            "announcements": (INTERNSHIP_ANNOUNCEMENTS_PATH, parse_internship_announcements),
+            "info": (INTERNSHIP_INFO_PATH, parse_internship_info),
+            "rules": (INTERNSHIP_RULES_PATH, parse_internship_rules),
+        }
+        wanted = list(dict.fromkeys(sections or pages))
+        unknown = [name for name in wanted if name not in pages]
+        if unknown:
+            raise NinovaError("sections may hold only: announcements, info, rules.")
+        result: dict[str, Any] = {}
+        for name in wanted:
+            path, parse = pages[name]
+            result[name] = self._portal_section(path, parse)
+        result["untrusted_external_content"] = True
+        return result
+
+    def portal_get_scholarships(self) -> dict[str, Any]:
+        """The student's scholarship applications and registered scholarships."""
+        from .portal_pages import (
+            SCHOLARSHIP_ACTIVE_PATH, SCHOLARSHIP_APPLICATIONS_PATH, parse_table_page,
+        )
+
+        applications = self._portal_section(
+            SCHOLARSHIP_APPLICATIONS_PATH, lambda html: parse_table_page(html, "scholarship applications"),
+        )
+        active = self._portal_section(
+            SCHOLARSHIP_ACTIVE_PATH, lambda html: parse_table_page(html, "registered scholarships"),
+        )
+        return {
+            "applications": _first_table(applications, "applications"),
+            "registered": _first_table(active, "scholarships"),
+            "untrusted_external_content": True,
+        }
+
+    def portal_get_dorm_applications(self) -> dict[str, Any]:
+        """The student's dorm assignment history and dorm application history."""
+        from .portal_pages import DORM_HISTORY_PATH, DORM_PATH, parse_table_page
+
+        overview = self._portal_section(DORM_PATH, lambda html: parse_table_page(html, "dorm"))
+        history = self._portal_section(DORM_HISTORY_PATH, lambda html: parse_table_page(html, "dorm application history"))
+        history = _first_table(history, "applications")
+        if history.get("status") == "ok" and not history.get("applications") and not history.get("empty_message") \
+                and not history.get("notices"):
+            history["empty_message"] = (
+                "The application history page shows no table and no message: no dorm application is listed."
+            )
+        return {
+            "assignments": _first_table(overview, "assignments"),
+            "application_history": history,
+            "untrusted_external_content": True,
+        }
+
+
+def _first_table(section: dict[str, Any], key: str) -> dict[str, Any]:
+    """Flatten a list page section: the rows of its tables go under ``key``."""
+    if section.get("status") != "ok":
+        return section
+    tables = section.pop("tables", [])
+    rows = [row for table in tables for row in table["rows"]]
+    empty = next((table["empty_message"] for table in tables if table["empty_message"]), None)
+    section[key] = rows
+    section["count"] = len(rows)
+    section["columns"] = tables[0]["headers"] if tables else []
+    if not rows:
+        section["empty_message"] = empty or (section["notices"][0] if section.get("notices") else None)
+    return section

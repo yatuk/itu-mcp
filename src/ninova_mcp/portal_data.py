@@ -321,3 +321,23 @@ def storage_quota(get_json: Callable[[str], dict[str, Any]]) -> dict[str, Any]:
             item["error"] = "The Portal could not retrieve this storage quota."
         result[name] = item
     return result
+
+
+def account_status(data: dict[str, Any]) -> dict[str, Any]:
+    """Normalize GetUserAccountInfo: whether the Kovan and Skype accounts are active.
+
+    ``Status`` 0 is "Aktif" on the Portal; any other number is not active.
+    """
+    info = _information(data, "UserAccountInformation")
+    result: dict[str, Any] = {"available": True, "source": _PORTAL + "service/service.aspx/GetUserAccountInfo"}
+    for name, key in (("kovan", "KovanInformation"), ("skype", "SkypeInformation")):
+        item = info.get(key)
+        if not isinstance(item, dict):
+            result[name] = None
+            continue
+        status = item.get("Status")
+        result[name] = {
+            "active": None if type(status) not in (int, str) else status in (0, "0"),
+            "status_text": _text(item.get("StatusText")),
+        }
+    return result
