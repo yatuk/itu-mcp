@@ -340,7 +340,10 @@ own routes such as `/Sinif/<id>.<id>/Notlar`, `/MesajPanosu`, `/Yoklama`, and
 - `get_course_sections` — the course routes exposed on the course home page.
 - `get_course_grades` — structured data from `Notlar`.
 - `get_course_message_board` — topics from `Mesaj Panosu`, optionally with thread details.
-- `get_course_attendance` — structured data from `Yoklama`.
+- `get_course_attendance` — structured data from `Yoklama`. The grid prints 0 both for an absence
+  and for a session nobody has entered, so each week carries `not_entered`: true for a week that
+  has not started, for the run of weeks without any 1 at the end of the grid, and for a week the
+  page itself labels as not entered. Such weeks are never absences.
 - `get_course_remote_learning` — structured data from `Uzaktan Eğitim`.
 - `get_course_overview` — combined live or tracked overview of a course (`include_assignment_details` default false).
 - `get_dashboard_announcements` — announcements from `/Kampus?1/Duyurular`.
@@ -354,7 +357,10 @@ own routes such as `/Sinif/<id>.<id>/Notlar`, `/MesajPanosu`, `/Yoklama`, and
   stored class info names an older term than the newest tracked course (old internship classes)
   are left out and listed in `excluded_past_term_courses`; `include_past_terms=true` keeps them.
   `sync_all_courses` skips rereading those courses the same way (`skipped_past_term_courses`).
-  A course whose term is unknown, for example on its first sync, is always read.
+  When OBS can be read, a class whose CRN and code are both missing from this term's registered
+  courses is skipped as well, from the first sync on (`signal: "obs_registration"`,
+  `obs_registration_check`); such a class is also left out of the deadlines. When OBS cannot be
+  read, a course whose term is unknown, for example on its first sync, is always read.
 - `get_digest(since, days, refresh, include_mail, include_past_terms)`: one call instead of about
   18. `changes` comes first and lists what changed since the previous digest: new grades (Ninova,
   OBS letter and midterm, physics pool), new and edited announcements (Ninova and Moodle, edits
