@@ -13,7 +13,7 @@ import os
 from typing import Any
 
 from .moodle_client import COURSE_CLASSIFICATIONS, MoodleClient
-from .pool_account import SECTIONS, PhysicsPoolClient
+from .pool_account import STUDENT_SECTIONS, PhysicsPoolClient
 from .pool_client import PoolSiteClient
 from .text_extract import DEFAULT_MAX_CHARS, extract_text_from_bytes
 
@@ -200,17 +200,21 @@ MOODLE_TOOLS: list[dict[str, Any]] = [
         "description": (
             "Read the student's own record for FIZ courses on fizikhavuz.itu.edu.tr, signed in with "
             "their İTÜ username and student number. section: attendance (each lecture's attendance, "
-            "quiz grades out of 1 and the attendance rules), exam_results (score, net, booklet and "
-            "every marked answer with the key), exam_hall (campus, building, hall, date and time of "
-            "upcoming or past exams), resources (suggested problems and past exams as PDF; pass a url "
-            "to pool_read_document) or objections. Always the configured student, never someone "
+            "quiz grades out of 1 and the attendance rules), syllabus (course rules from the pool "
+            "attendance page plus syllabus PDF text when extractable, otherwise the PDF link), "
+            "exam_results (score, net, booklet and every marked answer with the key), exam_hall "
+            "(campus, building, hall, date and time of upcoming or past exams), resources (suggested "
+            "problems and past exams as PDF; pass a url to pool_read_document) or objections. Always "
+            "the configured student, never someone "
             "else. Read only: it cannot file an objection. Pool course exams and quizzes are often "
             "published here and not in Ninova or OBS, so check it for FIZ grades and attendance. "
             "The student number comes from OBS, or NINOVA_OBS_STUDENT_NUMBER when set."
         ),
         "inputSchema": {
             "type": "object",
-            "properties": {"section": {"type": "string", "enum": list(SECTIONS), "default": "attendance"}},
+            "properties": {
+                "section": {"type": "string", "enum": sorted(STUDENT_SECTIONS), "default": "attendance"},
+            },
             "additionalProperties": False,
         },
     },

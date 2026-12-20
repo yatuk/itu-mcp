@@ -7,8 +7,10 @@ Two tools, both built on data the server already reads without credentials:
 and last day of classes. ``export_exam_schedule_ics`` turns the public final
 exam schedule rows of the given course codes into single dated events.
 
-Nothing here invents a date or a time. A meeting whose day or time is a
-placeholder is skipped and reported. The first and last day of classes come
+Nothing here invents a calendar date. A meeting whose day or time is a
+placeholder is skipped and reported. Final exams whose end time is missing use
+a two-hour default in the ICS end time and are marked in the event description.
+The first and last day of classes come
 from the caller, or from the academic calendar when it states them for the
 term of the schedule; otherwise the tool returns
 ``status="term_dates_required"`` and no calendar. The tools return text only
@@ -19,7 +21,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from typing import Any, NamedTuple
 
 from .ics import (
@@ -541,20 +543,27 @@ def _published_exam_rows(
     return schedule.get("exams") or []
 
 
+DEFAULT_EXAM_DURATION = timedelta(hours=2)
+
+
 def _exam_event(
     uid: str, code: str, crn: str, row: dict[str, Any],
     day: date, start_clock: time, end_clock: time | None,
 ) -> IcsEvent:
-    """A single dated event; without a published end time it has a start only."""
+    """One dated final exam event; a missing end time uses a two-hour default."""
     name = str(row.get("course_name") or "").strip()
     details = [f"CRN: {crn}"] if crn else []
+    start = datetime.combine(day, start_clock)
     if end_clock is None:
-        details.append("Bitiş saati kaynakta yok.")
+        details.append("süre bilinmiyor")
+        end = start + DEFAULT_EXAM_DURATION
+    else:
+        end = datetime.combine(day, end_clock)
     return IcsEvent(
         uid=uid,
         summary=" ".join(part for part in ("Final:", code, name) if part),
-        start=datetime.combine(day, start_clock),
-        end=datetime.combine(day, end_clock) if end_clock else None,
+        start=start,
+        end=end,
         location=_place(row.get("building"), row.get("room")),
         description="\n".join(details) or None,
     )
@@ -684,8 +693,9 @@ class CalendarExportToolsMixin:
         }
         if found.end_time_unknown:
             result["note"] = (
-                "Bitiş saati yayınlanmamış sınavlar yalnızca başlangıç saatiyle yazıldı; "
-                "süre uydurulmadı."
+                "Bitiş saati yayınlanmayan sınavlar için ICS'te 2 saatlik varsayılan süre "
+                "kullanıldı; etkinlik açıklamasında 'süre bilinmiyor' yazar "
+                f"({len(found.end_time_unknown)} sınav)."
             )
         return _finish(result, found.events, name="İTÜ Final Sınavları", filename="itu-final-sinavlari.ics")
 
@@ -792,7 +802,8 @@ CALENDAR_EXPORT_TOOLS: list[dict[str, Any]] = [
             "unreadable is listed in 'skipped'; a code with no row is in 'not_found'; a "
             "branch whose schedule is not published yet is skipped with "
             "'exam_schedule_not_published', which is not the same as having no exam. When "
-            "only a start time is published the event has no end time ('end_time_unknown'). "
+            "only a start time is published the ICS uses a 2-hour default end, the description "
+            "says 'süre bilinmiyor', and the course is listed in 'end_time_unknown'. "
             "Returns the text in 'ics'; it does not write a file."
         ),
         "inputSchema": {

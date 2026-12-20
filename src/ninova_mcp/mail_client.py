@@ -22,6 +22,8 @@ DEFAULT_IMAP_PORT = 993
 ALLOWED_IMAP_HOSTS = frozenset({DEFAULT_IMAP_HOST})
 DEFAULT_TIMEOUT_SECONDS = 15.0
 MAX_LIST_LIMIT = 50
+TEAMS_PREVIEW_CHARS = 300
+TEAMS_PEEK_BYTES = 128 * 1024
 MAX_MESSAGE_BYTES = 2 * 1024 * 1024
 MAX_BODY_CHARS = 50_000
 MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
@@ -282,6 +284,64 @@ def _decode_header_value(value: str | None, *, max_chars: int = 2_000) -> str:
         else:
             decoded.append(part)
     return _clean_body_text("".join(decoded))[:max_chars]
+
+
+def _header_date_sort(message: dict[str, Any]) -> datetime:
+    iso = message.get("date_iso")
+    if iso:
+        try:
+            return datetime.fromisoformat(iso)
+        except ValueError:
+            pass
+    return datetime.min.replace(tzinfo=UTC)
+
+
+def _is_teams_notification(from_value: str, subject: str) -> bool:
+    sender = str(from_value or "").casefold()
+    if "teams" not in sender:
+        return False
+    if not any(token in sender for token in ("noreply", "no-reply", "no_reply", "microsoft")):
+        return False
+    subj = f" {str(subject or '').casefold().strip()} "
+    return (
+        subj.endswith(" replied ")
+        or subj.endswith(" posted ")
+        or " replied to " in subj
+    )
+
+
+def _teams_preview_text(raw_message: bytes) -> str | None:
+    try:
+        message = message_from_bytes(raw_message, policy=policy.default)
+    except (TypeError, ValueError):
+        return None
+    body, _, _ = _message_body(message, max_chars=TEAMS_PREVIEW_CHARS + 4_000)
+    preview = _clean_body_text(body)[:TEAMS_PREVIEW_CHARS]
+    return preview or None
+
+
+def _peek_teams_preview(connection: Any, uid: str) -> str | None:
+    status, data = connection.uid(
+        "FETCH",
+        uid,
+        f"(BODY.PEEK[]<0.{TEAMS_PEEK_BYTES}>)",
+    )
+    if status != "OK":
+        return None
+    try:
+        _, raw_message = _payload_tuple(data)
+    except ItuMailError:
+        return None
+    return _teams_preview_text(raw_message)
+
+
+def _attach_teams_previews(connection: Any, messages: list[dict[str, Any]]) -> None:
+    for item in messages:
+        if not _is_teams_notification(item.get("from", ""), item.get("subject", "")):
+            continue
+        preview = _peek_teams_preview(connection, item["uid"])
+        if preview:
+            item["teams_preview"] = preview
 
 
 def _date_iso(value: str | None) -> str | None:
@@ -684,19 +744,32 @@ class ItuMailClient:
         unread_only: bool = False,
         since_days: int = 14,
         limit: int = 20,
+        sort: str = "date",
     ) -> dict[str, Any]:
+        if sort not in {"date", "uid"}:
+            raise ItuMailError("sort must be 'date' or 'uid'.")
         return self._list_messages(
-            mailbox="INBOX", unread_only=unread_only, since_days=since_days, limit=limit,
+            mailbox="INBOX",
+            unread_only=unread_only,
+            since_days=since_days,
+            limit=limit,
+            sort=sort,
         )
 
     def list_sent(self, *, since_days: int = 14, limit: int = 20) -> dict[str, Any]:
         """List saved sent-message headers, newest UID first, without reading bodies."""
         return self._list_messages(
-            mailbox="SENT", unread_only=False, since_days=since_days, limit=limit,
+            mailbox="SENT", unread_only=False, since_days=since_days, limit=limit, sort="uid",
         )
 
     def _list_messages(
-        self, *, mailbox: str, unread_only: bool, since_days: int, limit: int,
+        self,
+        *,
+        mailbox: str,
+        unread_only: bool,
+        since_days: int,
+        limit: int,
+        sort: str,
     ) -> dict[str, Any]:
         since_days = max(0, min(int(since_days), 3650))
         limit = max(1, min(int(limit), MAX_LIST_LIMIT))
@@ -707,9 +780,12 @@ class ItuMailClient:
                 unread_only=bool(unread_only),
                 since_days=since_days,
             )
-            selected = list(reversed(uids[-limit:]))
+            if sort == "uid":
+                fetch_uids = list(reversed(uids[-limit:]))
+            else:
+                fetch_uids = uids[-MAX_LIST_LIMIT:] if len(uids) > MAX_LIST_LIMIT else uids
             messages: list[dict[str, Any]] = []
-            for uid in selected:
+            for uid in fetch_uids:
                 status, data = connection.uid(
                     "FETCH",
                     uid,
@@ -730,8 +806,15 @@ class ItuMailClient:
                         "unread": "\\Seen" not in flags,
                     }
                 )
+            if sort == "date":
+                messages.sort(
+                    key=lambda item: (_header_date_sort(item), int(item["uid"])),
+                    reverse=True,
+                )
+                messages = messages[:limit]
+            _attach_teams_previews(connection, messages)
 
-        return {
+        result: dict[str, Any] = {
             "mailbox": mailbox,
             "read_only": True,
             "unread_only": bool(unread_only),
@@ -740,6 +823,9 @@ class ItuMailClient:
             "returned_count": len(messages),
             "messages": messages,
         }
+        if mailbox == "INBOX":
+            result["sort"] = sort
+        return result
 
     def get_message(
         self, uid: str, *, max_chars: int = 12_000, mailbox: str = "INBOX",

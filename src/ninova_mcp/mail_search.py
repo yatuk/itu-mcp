@@ -15,7 +15,9 @@ from .mail_client import (
     MAX_MESSAGE_BYTES,
     ItuMailClient,
     ItuMailError,
+    _attach_teams_previews,
     _format_imap_search_date,
+    _is_teams_notification,
     _message_body,
     _message_headers,
     _metadata_flags,
@@ -159,16 +161,23 @@ def _search_details(client: ItuMailClient, connection: Any, name: str, uids: lis
         if uid is None:
             continue
         state = _metadata_flags(meta)
+        headers = _message_headers(message_from_bytes(raw, policy=policy.default))
         details[uid] = {
             "uid": str(uid),
             "mailbox": name,
-            **_message_headers(message_from_bytes(raw, policy=policy.default)),
+            **headers,
             "size_bytes": _metadata_number(meta, b"RFC822.SIZE"),
             "unread": "\\Seen" not in state,
             "flagged": "\\Flagged" in state,
             "answered": "\\Answered" in state,
             "has_attachments": b'"attachment"' in meta.lower(),
         }
+        if _is_teams_notification(headers.get("from", ""), headers.get("subject", "")):
+            details[uid]["_teams"] = True
+    teams_uids = [uid for uid, row in details.items() if row.pop("_teams", False)]
+    if teams_uids:
+        team_rows = [details[uid] for uid in teams_uids if uid in details]
+        _attach_teams_previews(connection, team_rows)
     return details
 
 
