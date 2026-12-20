@@ -68,6 +68,9 @@ class FakeNinova:
     def ensure_logged_in(self, *args: Any, **kwargs: Any) -> None:
         self.calls.append(("ensure_logged_in", args, kwargs))
 
+    def login(self, *args: Any, **kwargs: Any) -> None:
+        self.calls.append(("login", args, kwargs))
+
     def _throttle(self) -> None:
         self.calls.append(("throttle",))
 
@@ -187,9 +190,12 @@ class JwtTests(unittest.TestCase):
         html = "<html><script src='a.b.js'></script>login page</html>"
         for answer in (response(200, "one.dot"), response(200, html, "text/html"), response(200, "nodots")):
             with self.subTest(body=answer.text):
-                client, _ = obs_with([response(), answer], token=False)
+                # The stale answer triggers one full sign-in and a second try,
+                # which gets the same answer here.
+                client, ninova = obs_with([response(), answer, response(), answer], token=False)
                 with self.assertRaises(NinovaAuthError) as caught:
                     client._get_jwt()
+                self.assertIn(("login", (), {"force": True}), ninova.calls)
                 self.assertEqual(
                     str(caught.exception),
                     "OBS returned a login page instead of a JWT. The İTÜ SSO session is "

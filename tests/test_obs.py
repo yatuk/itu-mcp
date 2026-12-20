@@ -106,6 +106,29 @@ class ObsSessionRecoveryTests(unittest.TestCase):
         with self.assertRaises(NinovaAuthError):
             client._get_jwt(force=True)
 
+    def test_get_jwt_signs_in_again_when_sso_is_stale(self) -> None:
+        """OBS sends the token request to the SSO sign-in page when the SSO
+        session expired, even though Ninova still looks signed in."""
+        client = self._client()
+        login_page = _fake_response(status_code=200, text="<html>giris</html>", content_type="text/html")
+        token = _fake_response(status_code=200, text="aa.bb.cc", content_type="text/plain")
+        client._open_student_home = MagicMock()
+        client._safe_request = MagicMock(side_effect=[login_page, token])
+        client.ninova._looks_like_login_page.side_effect = lambda response, html=None: "giris" in html
+        self.assertEqual(client._get_jwt(force=True), "aa.bb.cc")
+        client.ninova.login.assert_called_once_with(force=True)
+
+    def test_get_jwt_signs_in_again_at_most_once_in_five_minutes(self) -> None:
+        client = self._client()
+        login_page = _fake_response(status_code=200, text="<html>giris</html>", content_type="text/html")
+        client._open_student_home = MagicMock()
+        client._safe_request = MagicMock(return_value=login_page)
+        client.ninova._looks_like_login_page.return_value = True
+        for _ in range(3):
+            with self.assertRaises(NinovaAuthError):
+                client._get_jwt(force=True)
+        client.ninova.login.assert_called_once_with(force=True)
+
     def test_get_jwt_accepts_a_real_looking_token(self) -> None:
         client = self._client()
         token = "aa.bb.cc"

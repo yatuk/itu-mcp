@@ -2,6 +2,12 @@
 
 ## Yayınlanmamış
 
+### Düzeltmeler
+
+- İTÜ oturumu düştüğünde OBS, token isteğini giriş sayfasına yönlendiriyordu; haftalık özet ve diğer OBS araçları
+  "OBS returned a login page instead of a JWT" hatası veriyordu. Artık bir kez yeniden giriş yapılıp token tekrar
+  isteniyor. Şifrenin üst üste gönderilmemesi için bu en fazla 5 dakikada bir yapılıyor
+
 ### İyileştirmeler
 
 - `mail_send` ve `mail_save_draft` düz metnin yanında biçimli (HTML) bir sürüm de gönderebiliyor. Düz metin

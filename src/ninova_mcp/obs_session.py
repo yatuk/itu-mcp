@@ -26,6 +26,9 @@ from .obs_identity import (
 
 DEFAULT_OBS_BASE_URL = "https://obs.itu.edu.tr"
 JWT_PATH = "/ogrenci/auth/jwt"
+# A stale SSO session is renewed with a full sign-in at most this often, so a
+# login page that keeps coming back cannot make the password go out repeatedly.
+JWT_RELOGIN_COOLDOWN_SECONDS = 300.0
 STUDENT_HOME = "/ogrenci/"
 
 
@@ -46,6 +49,7 @@ class ObsSessionCore:
         self._ninova = ninova_client
         self._jwt: str | None = None
         self._jwt_obtained_at: float | None = None
+        self._jwt_relogin_at: float | None = None
         self._jwt_ttl_seconds = float(os.getenv("NINOVA_OBS_JWT_TTL_SECONDS") or "1500")
 
     @property
@@ -131,10 +135,29 @@ class ObsSessionCore:
         self.ninova.ensure_logged_in()
         self._open_student_home()
         response = self._safe_request("GET", self.base_url + JWT_PATH, timeout=30)
+        if self._is_stale_sso_answer(response) and self._may_relogin(now):
+            # The Ninova session can look alive while the İTÜ SSO session
+            # behind OBS has expired: OBS then redirects the token request to
+            # the sign-in page. A full sign-in renews both, once.
+            self._jwt_relogin_at = now
+            self.ninova.login(force=True)
+            self._open_student_home()
+            response = self._safe_request("GET", self.base_url + JWT_PATH, timeout=30)
         token = self._jwt_from_response(response)
         self._jwt = token
         self._jwt_obtained_at = now
         return token
+
+    def _is_stale_sso_answer(self, response: requests.Response) -> bool:
+        """The token request ended on the SSO sign-in page instead of a token."""
+        if response.status_code != 200 or not response.text.strip():
+            return False
+        token = response.text.strip().strip('"')
+        return token.count(".") < 2 or self._looks_like_obs_login_page(response)
+
+    def _may_relogin(self, now: float) -> bool:
+        last = self._jwt_relogin_at
+        return last is None or now - last >= JWT_RELOGIN_COOLDOWN_SECONDS
 
     def _jwt_from_response(self, response: requests.Response) -> str:
         """The token in the JWT endpoint's answer, or an auth error when it holds none."""
