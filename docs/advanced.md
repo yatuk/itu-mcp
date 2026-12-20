@@ -689,7 +689,14 @@ with no mark yet is `not_entered`, never an absence. A sample is in
   lists for DD, DC, CC, CB, BB, BA and AA the score needed on every open assessment under
   both methods (`reachable`, `already_secured` or `not_reachable`). Only per-assessment
   statistics are published, so the class mean and deviation of the total are estimated
-  from the graded components unless given; `class_statistics.source` says which
+  from the graded components unless given; `class_statistics.source` says which.
+  For the open part the estimate uses the exam-like components (midterm, final, quiz)
+  when any is graded, since a project with a near-100 class mean would make the class
+  look stronger on the exams still to come; project or homework means apply only to open
+  items of the same kind (`class_statistics.method`, `open_part`, `assumption`). The
+  estimated mean is a range, ± the larger of 5 points and the gap to the all-component
+  estimate, so every `final_needed` entry also has `score_needed_low` and
+  `score_needed_high`. `note_tr` says the same in short Turkish for the student
 - `check_course_conflicts` — scans one or more department codes
 - `get_personal_exam_calendar` — authenticated student's official final calendar
 

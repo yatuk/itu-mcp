@@ -491,30 +491,125 @@ def summary(components: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def class_total_statistics(components: list[dict[str, Any]]) -> dict[str, Any] | None:
+# Kinds whose class performance stands in for an exam still to come.
+EXAM_KINDS = frozenset({"midterm", "final", "quiz"})
+
+# Margin, in points, put around an estimated class mean of the total. The
+# spread between the exam-only and the all-component estimate shows how much
+# the choice of components moves the mean, but it can be near 0 (no project
+# graded, or projects as hard as exams) while the open part is still unknown:
+# a final often goes worse than the midterm. So the margin is that spread,
+# but never less than 5 points, half a letter step of a typical 10-20 point
+# class deviation.
+CLASS_MEAN_MIN_MARGIN = 5.0
+
+
+def _kind(component: dict[str, Any]) -> str:
+    return component.get("kind") or assessment_key(component.get("title"))[0]
+
+
+def _weighted(parts: list[dict[str, Any]], field: str) -> float:
+    weight = sum(c["weight"] for c in parts)
+    return sum(c["weight"] * c[field] for c in parts) / weight
+
+
+def class_total_statistics(
+    components: list[dict[str, Any]], weight_total: float | None = None,
+) -> dict[str, Any] | None:
     """Class mean and standard deviation of the course total, from component statistics.
 
     Only the statistics of single assessments are published, not of the
-    total. The mean is the weight-averaged component mean, which assumes the
-    class does as well on the open assessments as on the graded ones. The
-    standard deviation is the weight-averaged component deviation, which is
-    exact only when the components move together; it is an upper bound
-    otherwise. Returns None when no graded component has both values.
+    total, so the total is rebuilt component by component. A component with
+    a class mean and deviation uses its own. Every other part of
+    ``weight_total`` (open components, and in ``graded_items`` mode the
+    weight no component names) is open and gets an assumed class mean and
+    deviation:
+
+    - an open component whose kind already has graded statistics (Proje 2
+      after Proje 1) takes those of its kind;
+    - anything else takes the exam-like components (midterm, final, quiz)
+      when any of them is graded, because the open part is mostly exams and
+      projects or homework with near-100 means would inflate it;
+    - with no exam-like statistics at all, the weighted mean of every graded
+      component (the old estimate, and the only source left).
+
+    The deviation of the total is the weighted deviation of the parts, which
+    is exact only when the components move together (an upper bound
+    otherwise). ``alternative_class_mean`` is the all-component estimate and
+    ``class_mean_low``/``class_mean_high`` the central mean ∓
+    ``class_mean_margin`` (see ``CLASS_MEAN_MIN_MARGIN``). Returns None when
+    no component has both values.
     """
-    known = [c for c in components if c.get("class_mean") is not None and c.get("std_dev") is not None]
-    weight = sum(c["weight"] for c in known)
-    if not known or weight <= 0:
+    known = [c for c in components if c.get("class_mean") is not None and c.get("std_dev") is not None
+             and c.get("weight")]
+    if not known or sum(c["weight"] for c in known) <= 0:
         return None
-    return {
-        "class_mean": round(sum(c["weight"] * c["class_mean"] for c in known) / weight, 2),
-        "class_std_dev": round(sum(c["weight"] * c["std_dev"] for c in known) / weight, 2),
+    listed = sum(c["weight"] for c in components if c.get("weight"))
+    total = float(weight_total) if weight_total else listed
+    exams = [c for c in known if _kind(c) in EXAM_KINDS]
+    fallback, fallback_name = (exams, "exam_components") if exams else (known, "all_components")
+
+    known_ids = {id(c) for c in known}
+    open_part: list[dict[str, Any]] = []
+    for component in components:
+        if id(component) in known_ids or not component.get("weight"):
+            continue
+        same = [c for c in known if _kind(c) == _kind(component)]
+        source, name = (same, "same_kind_components") if same else (fallback, fallback_name)
+        open_part.append({"title": component["title"], "weight": component["weight"],
+                          "source": source, "based_on": name})
+    rest = round(total - listed, 2)
+    if rest > 0:
+        open_part.append({"title": None, "weight": rest, "source": fallback, "based_on": fallback_name})
+
+    def build(parts: list[dict[str, Any]]) -> tuple[float, float]:
+        weight = sum(c["weight"] for c in known) + sum(p["weight"] for p in parts)
+        mean = (sum(c["weight"] * c["class_mean"] for c in known)
+                + sum(p["weight"] * _weighted(p["source"], "class_mean") for p in parts)) / weight
+        std = (sum(c["weight"] * c["std_dev"] for c in known)
+               + sum(p["weight"] * _weighted(p["source"], "std_dev") for p in parts)) / weight
+        return round(mean, 2), round(std, 2)
+
+    mean, std = build(open_part)
+    open_weight = round(sum(p["weight"] for p in open_part), 2)
+    result: dict[str, Any] = {
+        "class_mean": mean,
+        "class_std_dev": std,
         "based_on": [c["title"] for c in known],
-        "assumption": (
-            "Estimated from the graded components' class statistics, weighted by their weights: the "
-            "class is assumed to score on the open assessments as it did so far, and the deviation "
-            "of the total is taken as the weighted deviation of the parts (an upper bound)."
-        ),
+        "open_weight_estimated": open_weight,
     }
+    if not open_part:
+        result["method"] = "graded_components_only"
+        result["assumption"] = (
+            "Every weighted component has class statistics; the total's mean is their weighted mean and its "
+            "deviation the weighted deviation of the parts (an upper bound)."
+        )
+        return result
+
+    alternative, _std = build([{**p, "source": known} for p in open_part])
+    margin = round(max(CLASS_MEAN_MIN_MARGIN, abs(alternative - mean)), 2)
+    exam_titles = [c["title"] for c in exams]
+    result.update(
+        method="exam_components_for_open_part" if exams else "all_components_for_open_part",
+        exam_components=exam_titles,
+        open_part=[{"title": p["title"], "weight": p["weight"], "based_on": p["based_on"],
+                    "assumed_class_mean": round(_weighted(p["source"], "class_mean"), 2)} for p in open_part],
+        alternative_class_mean=alternative,
+        class_mean_margin=margin,
+        class_mean_low=round(max(0.0, mean - margin), 2),
+        class_mean_high=round(min(100.0, mean + margin), 2),
+        assumption=(
+            (f"The class's result on the open {open_weight:g} points is assumed to match its exam-like "
+             f"components ({', '.join(exam_titles)}); project or homework means are used only for open "
+             "components of the same kind with a known weight. " if exams else
+             f"No exam-like component is graded, so the class's result on the open {open_weight:g} points is "
+             "assumed to match the weighted mean of every graded component. ")
+            + f"The all-component estimate would be {alternative:g}; the mean is given as {mean:g} ± {margin:g} "
+            "(the larger of that spread and 5 points). The deviation of the total is the weighted deviation "
+            "of the parts (an upper bound)."
+        ),
+    )
+    return result
 
 
 class GradesOverviewToolsMixin:
