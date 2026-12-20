@@ -88,7 +88,7 @@ def _announcement_item(card: Tag, title_anchor: Tag, page_url: str) -> dict[str,
     summary = _remove_once(summary, published_at)
     summary = clean_text(summary.strip("/ "))
 
-    return {
+    item: dict[str, Any] = {
         "title": clean_text(title_anchor.get_text(" ", strip=True)),
         "url": urljoin(page_url, title_anchor["href"]),
         "course_title": course_title,
@@ -98,6 +98,11 @@ def _announcement_item(card: Tag, title_anchor: Tag, page_url: str) -> dict[str,
         "author": _announcement_author(card),
         "summary": summary,
     }
+    updated_at = announcement_updated_at(card)
+    if updated_at and updated_at != published_at:
+        item["updated_at"] = updated_at
+        item["updated_at_iso"] = ninova_datetime_iso(updated_at)
+    return item
 
 
 def extract_announcements_list(html: str, page_url: str, base_url: str) -> list[dict[str, Any]]:
@@ -110,7 +115,41 @@ def extract_announcements_list(html: str, page_url: str, base_url: str) -> list[
         if not title_anchor:
             continue
         items.append(_announcement_item(card, title_anchor, page_url))
+    if any(item.get("updated_at") for item in items):
+        items = sort_announcements(items)
     return items
+
+
+# An edit date is only taken when the page labels it as one; an unlabelled
+# second date is not guessed to be an edit.
+_UPDATED_LABEL_RE = re.compile(
+    r"(?:g[üu]ncelle\w*|d[üu]zenle\w*|son\s+de[ğg]i[şs]iklik)\s*(?:tarihi)?\s*:?\s*(" + DATE_RE.pattern + ")",
+    re.IGNORECASE,
+)
+
+
+def announcement_updated_at(card: Tag) -> str | None:
+    """The edit date of an announcement card, when the card states one with a label."""
+    match = _UPDATED_LABEL_RE.search(clean_text(card.get_text(" ", strip=True)))
+    return clean_text(match.group(1)) if match else None
+
+
+def _announcement_sort_key(item: dict[str, Any]) -> str:
+    return (
+        item.get("updated_at_iso") or ninova_datetime_iso(item.get("updated_at"))
+        or item.get("published_at_iso") or ninova_datetime_iso(item.get("published_at")) or ""
+    )
+
+
+def sort_announcements(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Newest first by edit date, falling back to the publication date.
+
+    The sort is stable, so items without any date keep their page order
+    after the dated ones.
+    """
+    dated = [item for item in items if _announcement_sort_key(item)]
+    undated = [item for item in items if not _announcement_sort_key(item)]
+    return sorted(dated, key=_announcement_sort_key, reverse=True) + undated
 
 
 _HELP_BOX_RE = re.compile(r"\bYardım\s+Diğer sınıflarınıza\b")

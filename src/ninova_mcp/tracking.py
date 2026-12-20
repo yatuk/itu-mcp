@@ -49,6 +49,48 @@ def course_reference(course: dict[str, Any]) -> dict[str, Any]:
     return {key: course.get(key) for key in ("code", "title", "section", "url") if course.get(key)}
 
 
+_SEASON_ORDER = {"guz": 0, "bahar": 1, "yaz": 2}
+
+
+def course_term(entry: dict[str, Any]) -> str | None:
+    """Term slug (``2025-2026-guz``) of a tracked course, from its stored class info.
+
+    Ninova's class information page names the term ("Dönem"). A course whose
+    info was never read, or whose term cannot be parsed, has no known term.
+    """
+    snapshot = entry.get("snapshot") or {}
+    info = (snapshot.get("overview") or {}).get("info") or {}
+    label = (info.get("class_meta") or {}).get("Dönem")
+    if not isinstance(label, str) or not label.strip():
+        return None
+    from .archive import parse_term
+
+    try:
+        return parse_term(label)
+    except ValueError:
+        return None
+
+
+def _term_order(slug: str) -> tuple[int, int]:
+    parts = slug.split("-")
+    return int(parts[0]), _SEASON_ORDER.get(parts[-1], 9)
+
+
+def past_term_courses(state: dict[str, Any]) -> dict[str, str]:
+    """``{course url: term}`` of tracked courses that belong to an older term.
+
+    The newest term named by any tracked course is taken as the current one;
+    a course of an earlier term (an old internship class, for example) is a
+    past-term course. A course whose term is unknown is never counted as
+    past: nothing is excluded on a guess.
+    """
+    terms = {url: term for url, entry in (state.get("courses") or {}).items() if (term := course_term(entry))}
+    if not terms:
+        return {}
+    newest = max(_term_order(term) for term in terms.values())
+    return {url: term for url, term in terms.items() if _term_order(term) < newest}
+
+
 def snapshot_freshness(
     state: dict[str, Any],
     *,
@@ -66,6 +108,9 @@ def snapshot_freshness(
     age = _age_hours(state.get("last_sync_at"), moment)
     stale_courses: list[dict[str, Any]] = []
     for entry in (state.get("courses") or {}).values():
+        if entry.get("past_term_skipped"):
+            # Deliberately not reread by sync_all_courses: its age is expected.
+            continue
         course_age = _age_hours(entry.get("synced_at"), moment)
         if course_age is None or course_age > limit_hours:
             stale_courses.append({

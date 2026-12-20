@@ -73,6 +73,8 @@ REMOTE_EXCLUDED_TOOLS = {
     "obs_save_registration_draft",
     # With save=true it writes a file on the host, like download_resource.
     "export_table",
+    # Reads mail like get_week_overview and stores a personal snapshot on the host.
+    "get_digest",
 }
 REMOTE_EXCLUDED_TOOLS |= MAIL_WRITE_TOOL_NAMES
 REMOTE_TOOL_NAMES: list[str] = [
@@ -97,6 +99,8 @@ STATEFUL_TOOL_NAMES = {
     "obs_get_elective_group",
     # With save=true it creates a new local file on every call.
     "export_table",
+    # Each call replaces the stored digest snapshot it compares against.
+    "get_digest",
 }
 STATEFUL_TOOL_NAMES |= SEAT_WATCH_STATEFUL_TOOL_NAMES
 STATEFUL_TOOL_NAMES |= MAIL_WRITE_TOOL_NAMES
