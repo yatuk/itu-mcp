@@ -11,6 +11,8 @@ sends (announcements, menu links, survey names) is marked untrusted.
 
 from __future__ import annotations
 
+import re
+
 from typing import Any
 
 from .course_resolver import match_obs, obs_course_reference
@@ -294,7 +296,14 @@ def course_surveys(obs: Any, *, semester: Any = None, course: Any = None) -> dic
 
 
 def class_grade_distribution(obs: Any, semester_id: Any, crn: Any) -> Any:
-    payload = _require_ok(obs.api_get(f"{CLASS_DISTRIBUTION_PATH}{semester_id}/{crn}"), "the class grade distribution")
+    term, number = str(semester_id).strip(), str(crn).strip()
+    if not (term.isdigit() and number.isdigit()):
+        raise ObsError("The class grade distribution needs a numeric term id and CRN.")
+    payload = obs.api_get(f"{CLASS_DISTRIBUTION_PATH}{term}/{number}")
+    if isinstance(payload, dict) and payload.get("resultCode") == "ERRNotDagilimYok":
+        # OBS publishes the distribution only after letter grades are given.
+        return {"published": False, "message": "OBS has not published a grade distribution for this class yet."}
+    payload = _require_ok(payload, "the class grade distribution")
     return reduce_obs(payload.get("sinifNotDagilimList"))
 
 
@@ -419,7 +428,8 @@ def portal_status(obs: Any) -> dict[str, Any]:
     def processes() -> list[dict[str, Any]]:
         payload = _require_ok(obs.api_get(PROCESS_PERMISSIONS_PATH), "the process permissions")
         return [
-            _compact({"key": row.get("yetkiAnahtari"), "url": row.get("surecYetkiUrl")})
+            # The link carries an identity id that signs the student in: only the key is shown.
+            _compact({"key": row.get("yetkiAnahtari")})
             for row in _rows(payload, "surecYetkiList")
         ]
 
@@ -428,7 +438,8 @@ def portal_status(obs: Any) -> dict[str, Any]:
         # Only the role and program level: student numbers and ids stay out.
         return [
             _compact({
-                "role": row.get("yetkiAdiTR") or row.get("yetkiAdiEN"),
+                # OBS appends the student number ("Lisans - 8202..."); drop it.
+                "role": re.sub(r"\s*-?\s*\d{6,}\s*", " ", str(row.get("yetkiAdiTR") or row.get("yetkiAdiEN") or "")).strip(" -") or None,
                 "program_level": row.get("programSeviyeAnahtari"),
                 "active": row.get("aktif"),
                 "active_student": row.get("aktifOgrenci"),
@@ -457,7 +468,13 @@ def portal_status(obs: Any) -> dict[str, Any]:
 def graduation_ceremony(obs: Any) -> dict[str, Any]:
     """The ceremony application window, the student's answer and the guest count."""
     errors: list[dict[str, str]] = []
-    payload = _require_ok(obs.api_get(CEREMONY_PERIOD_PATH), "the graduation ceremony period")
+    payload = obs.api_get(CEREMONY_PERIOD_PATH)
+    if isinstance(payload, dict) and payload.get("statusCode") not in (None, 0, "0") and not payload.get(
+        "mezuniyetToreniBasvuruDonemi"
+    ):
+        # "Mezuniyet töreni katılımı için başvuru oluşturamazsınız": closed or not eligible, not a failure.
+        return {"open": False, "message": payload.get("resultMessage"), "result_code": payload.get("resultCode")}
+    payload = _require_ok(payload, "the graduation ceremony period")
     period = payload.get("mezuniyetToreniBasvuruDonemi")
     if not isinstance(period, dict):
         return {

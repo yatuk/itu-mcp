@@ -182,7 +182,8 @@ def test_portal_status_names_closed_menus_and_hides_numbers():
     result = App(obs).obs_get_portal_status()
     assert result["closed_menus"][0] == {"menu": "DersKayit", "name": "Ders Kayıt"}
     assert result["closed_menus"][1] == {"menu": "BilinmeyenMenu"}
-    assert result["extra_processes"] == [{"key": "staj", "url": "https://x"}]
+    # The process link signs the student in with an identity id: only the key is shown.
+    assert result["extra_processes"] == [{"key": "staj"}]
     assert result["roles"] == [{"role": "Öğrenci", "program_level": "lisans", "active": True, "active_student": True}]
     assert "150200001" not in repr(result) and result["errors"] == []
 
@@ -297,3 +298,25 @@ def test_digest_reads_obs_announcements_as_a_source():
     record = entries["announcements"]["obs:9"]
     assert record["source"] == "obs_announcements" and record["published_at"] == "2026-12-01T09:00:00+03:00"
     assert record["hash"] == digest.text_hash("Kayıtlar başlıyor.")
+
+
+def test_role_names_lose_the_student_number_and_closed_ceremony_is_not_an_error():
+    from types import SimpleNamespace
+
+    from ninova_mcp import obs_student_reads as reads
+
+    def api_get(path):
+        if path.endswith("OgrenciYetkiListesi"):
+            return {"statusCode": 0, "kisiYetkiListesi": [{"yetkiAdiTR": "Lisans - 150200001", "aktif": True}]}
+        if path.endswith("BasvuruDonemi"):
+            return {"mezuniyetToreniBasvuruDonemi": None, "statusCode": 1, "resultCode": "ERRMezun",
+                    "resultMessage": "Mezuniyet töreni katılımı için başvuru oluşturamazsınız."}
+        if "SinifNotDagilimi" in path:
+            return {"sinifNotDagilimList": None, "statusCode": 1, "resultCode": "ERRNotDagilimYok"}
+        return {"statusCode": 0}
+
+    obs = SimpleNamespace(api_get=api_get)
+    status = reads.portal_status(obs)
+    assert status["roles"][0]["role"] == "Lisans" and "150200001" not in repr(status)
+    assert reads.graduation_ceremony(obs)["open"] is False
+    assert reads.class_grade_distribution(obs, 806, "15437 ")["published"] is False
