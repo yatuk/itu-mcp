@@ -430,6 +430,18 @@ def _attendance(app: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     return section, {"attendance": records}
 
 
+def _may_have_physics(app: Any) -> bool:
+    """False only when this term's registered courses are known and none is a FIZ course."""
+    registered_now = getattr(app, "_registered_now", None)
+    if registered_now is None:
+        return True
+    try:
+        registered = registered_now()
+    except Exception:  # unknown: read the pool and let its own error show
+        return True
+    return any(str(course.get("bransKodu") or "").strip().upper() == "FIZ" for course in registered)
+
+
 def _physics_pool(app: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     record = app.pool_get_physics_record("exam_results")
     grades = {}
@@ -503,9 +515,12 @@ def build_digest(
         "moodle_announcements": lambda: _moodle_announcements(app),
         "obs_grades": lambda: _obs_grades(app),
         "attendance": lambda: _attendance(app),
-        "physics_pool": lambda: _physics_pool(app),
     }
     sources: dict[str, dict[str, Any]] = {}
+    if _may_have_physics(app):
+        loaders["physics_pool"] = lambda: _physics_pool(app)
+    else:
+        sources["physics_pool"] = {"status": "skipped", "reason": "no registered FIZ course"}
     sections: dict[str, dict[str, Any]] = {}
     mail_off = not include_mail
     if include_mail:

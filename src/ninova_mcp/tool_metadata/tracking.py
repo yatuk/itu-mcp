@@ -9,6 +9,7 @@ TRACKING_TOOLS: list[dict[str, Any]] = [
         "name": "get_digest",
         "title": "Digest With Changes",
         "description": (
+            "Start here for 'güncel' / 'what is new' instead of calling many tools. "
             "One call for 'what is new': recent mail headers, Ninova and Moodle announcements, Ninova, OBS "
             "and physics pool grades, Ninova and Moodle deadlines, attendance and Turnitin receipts. "
             "changes comes first and lists what changed since the previous digest: new_grades, "
@@ -153,6 +154,7 @@ TRACKING_TOOLS: list[dict[str, Any]] = [
         "title": "Get Tracked Updates",
         "description": (
             "Read the stored Ninova tracking history and return the changes detected by past syncs. "
+            "For the current state across all systems use get_digest instead. "
             "It never contacts Ninova, so nothing newer than last_sync_at is listed. "
             "The result carries snapshot_age_hours and stale: stale=true means the stored data is older than the limit (12 hours by default, NINOVA_TRACKING_MAX_AGE_SECONDS) and must not be presented as the current state. status is ok, stale_snapshot or no_snapshot; when it is not ok an "
             "empty list does not mean nothing changed: run sync_all_courses first. count is the "

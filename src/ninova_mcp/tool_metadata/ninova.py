@@ -12,6 +12,7 @@ NINOVA_TOOLS: list[dict[str, Any]] = [
         "title": "Get Dashboard",
         "description": (
             "Read the Ninova dashboard and summarize courses, recent announcements, assignments, and messages. "
+            "This is Ninova only; for an overall 'güncel' answer use get_digest. "
             "Each course row is one enrolled section: section and crn tell two sections of one course apart, "
             "and code_uncertain marks a code that could not be read reliably. Dashboard dates have no year: "
             "date_iso is inferred from today's date (date_year_inferred). A start/end window is split in "

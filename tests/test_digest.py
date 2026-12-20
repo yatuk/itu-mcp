@@ -273,3 +273,18 @@ class DigestRegistrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PhysicsPoolSkipTests(unittest.TestCase):
+    def test_no_registered_physics_course_skips_the_pool(self) -> None:
+        app = SimpleNamespace(_registered_now=lambda: [{"bransKodu": "BLG", "dersKodu": "336E"}])
+        self.assertFalse(digest._may_have_physics(app))
+
+    def test_a_physics_course_or_an_unknown_list_reads_the_pool(self) -> None:
+        self.assertTrue(digest._may_have_physics(SimpleNamespace(_registered_now=lambda: [{"bransKodu": "FIZ"}])))
+        self.assertTrue(digest._may_have_physics(SimpleNamespace()))
+
+        def broken():
+            raise RuntimeError("OBS down")
+
+        self.assertTrue(digest._may_have_physics(SimpleNamespace(_registered_now=broken)))

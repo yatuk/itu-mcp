@@ -17,7 +17,7 @@ import requests
 
 from .cache import TtlCache, parse_ttl_seconds
 from .client import DEFAULT_HEADERS, DEFAULT_TIMEOUT, NinovaError
-from .http_security import request_with_safe_redirects, require_https_host
+from .http_security import request_with_safe_redirects, require_https_host, retry_transient_get
 from .parsing_common import clean_text, make_soup
 from .text_extract import MAX_EXTRACT_BYTES, extract_text_from_bytes
 
@@ -69,9 +69,9 @@ class PoolSiteClient:
 
     def _get(self, url: str, *, stream: bool = False) -> requests.Response:
         try:
-            response = request_with_safe_redirects(
+            response = retry_transient_get(lambda: request_with_safe_redirects(
                 self.session, "GET", url, validate_url=_validate_url, timeout=DEFAULT_TIMEOUT, stream=stream
-            )
+            ), "GET")
         except requests.RequestException as exc:
             raise PoolSiteError(f"Pool site request failed: {exc.__class__.__name__}") from exc
         if response.status_code >= 400:

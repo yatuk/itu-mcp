@@ -24,7 +24,7 @@ from bs4 import Tag
 
 from .cache import TtlCache, parse_ttl_seconds
 from .client import DEFAULT_HEADERS, DEFAULT_TIMEOUT, NinovaAuthError, NinovaError
-from .http_security import request_with_safe_redirects, require_https_host
+from .http_security import request_with_safe_redirects, require_https_host, retry_transient_get
 from .parsing_common import clean_text, make_soup
 from .text_extract import MAX_EXTRACT_BYTES, extract_text_from_bytes
 
@@ -281,10 +281,12 @@ class PhysicsPoolClient:
 
     def _request(self, method: str, url: str, **kwargs: Any) -> requests.Response:
         try:
-            response = request_with_safe_redirects(
+            # A GET that meets a network error is tried again; the sign-in
+            # POST is sent once.
+            response = retry_transient_get(lambda: request_with_safe_redirects(
                 self.session, method, url, validate_url=_validate_url,
                 body_hosts={PHYSICS_HOST}, timeout=DEFAULT_TIMEOUT, **kwargs,
-            )
+            ), method)
         except requests.RequestException as exc:
             raise PoolAccountError(f"Physics pool site request failed: {exc.__class__.__name__}") from exc
         if response.status_code >= 400:

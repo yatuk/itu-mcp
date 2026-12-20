@@ -283,7 +283,7 @@ OBS_TOOLS: list[dict[str, Any]] = [
         "description": (
             "One dated list of what is coming: Ninova deadlines, Moodle events, OBS final exams, physics pool "
             "exams and quizzes, plus attendance risks and important recent mail. Use it for 'what do I have "
-            "this week' and weekly summaries instead of calling each source. items is sorted by date and "
+            "this week' and weekly summaries instead of calling each source; for 'what changed' use get_digest. items is sorted by date and "
             "carries days_left; next_exams_after_window names the next exams beyond it. sources says for each "
             "system whether it was read: an error there means unknown, never 'nothing is due'. "
             "important_mail is picked by subject and sender with a reason; it can miss mail. Midterms of "

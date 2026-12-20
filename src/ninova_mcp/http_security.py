@@ -31,6 +31,9 @@ _BODY_KEYS = ("data", "files", "json")
 TRANSIENT_STATUS_CODES = frozenset({502, 503, 504})
 # Waits before the second and third try of a GET; see retry_transient_get.
 RETRY_DELAYS_SECONDS = (1.0, 3.0)
+# No new try starts once this much time has passed since the first one, so a
+# slow server (a 45 s read timeout) costs at most two tries, not three.
+RETRY_BUDGET_SECONDS = 60.0
 
 
 class UnsafeUrlError(requests.exceptions.InvalidURL):
@@ -294,6 +297,11 @@ def request_with_safe_redirects(
     raise RedirectChainError(f"Exceeded {max_redirects} redirects for {url}", chain)
 
 
+def _clock() -> float:
+    """Indirection so tests can control elapsed time."""
+    return time.monotonic()
+
+
 def _sleep(seconds: float) -> None:
     """Indirection so tests can patch the wait away."""
     time.sleep(seconds)
@@ -311,6 +319,7 @@ def retry_transient_get(
     method: str,
     *,
     delays: tuple[float, ...] = RETRY_DELAYS_SECONDS,
+    budget: float = RETRY_BUDGET_SECONDS,
 ) -> requests.Response:
     """Call ``send`` and try a GET again after a network error or a 502/503/504.
 
@@ -318,18 +327,24 @@ def retry_transient_get(
     are tried ``len(delays)`` more times, waiting ``delays[i]`` seconds before
     each try. Any other method is sent exactly once: a POST or PUT may already
     have changed something, or may carry a password. The last error or
-    gateway answer is passed on unchanged.
+    gateway answer is passed on unchanged. No further try starts once
+    ``budget`` seconds have passed since the first one (counting the wait).
     """
     if method.upper() != "GET":
         return send()
+    started = _clock()
     for delay in (*delays, None):
         try:
             response = send()
         except requests.RequestException as exc:
-            if delay is None or not _is_transient_error(exc):
+            if delay is None or not _is_transient_error(exc) or _clock() - started + delay > budget:
                 raise
         else:
-            if delay is None or response.status_code not in TRANSIENT_STATUS_CODES:
+            if (
+                delay is None
+                or response.status_code not in TRANSIENT_STATUS_CODES
+                or _clock() - started + delay > budget
+            ):
                 return response
             response.close()
         _sleep(delay)

@@ -160,6 +160,16 @@ Listede olmayan bir asistan kullanıyorsan ve yerel (stdio) MCP sunucusu ekleyeb
 
 Araçların tamamı ve parametreleri: [docs/advanced.md](docs/advanced.md#exposed-tools).
 
+Genel bakış için dört araç var. Hangisini ne zaman kullanacağın:
+
+| Soru | Araç |
+|:---|:---|
+| "Güncel bak", "ne değişti?" | `get_digest`: mail, duyuru, not, teslim, yoklama ve fizik havuzu tek çağrıda; önce son kontrolden beri değişenler |
+| "Bu hafta neyim var?" | `get_week_overview`: tarih sırasıyla teslimler, sınavlar, quizler, devamsızlık riski |
+| Ninova eşitleme geçmişi | `get_updates`: yalnızca kaydedilmiş Ninova değişiklikleri, siteye bağlanmaz |
+| Ninova ana sayfası | `get_dashboard`: yalnızca Ninova'nın kendi özeti |
+
+
 Araç sayısı fazla gelirse yalnızca kullandığın grupları aç. Asistan doğru aracı bulmakta daha az zorlanır:
 
 ```bash
