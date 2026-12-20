@@ -201,6 +201,8 @@ class NinovaCourseToolsMixin:
             announcements = [self._merge_announcement_detail(item) for item in announcements]
         for item in announcements:
             item["published_at_iso"] = ninova_datetime_iso(item.get("published_at"))
+            item["date"] = item.get("published_at")
+            item["date_iso"] = item["published_at_iso"]
         result: dict[str, Any] = {
             "course": resolved,
             "count": len(announcements),
@@ -224,6 +226,8 @@ class NinovaCourseToolsMixin:
             announcements = [self._merge_announcement_detail(item) for item in announcements]
         for item in announcements:
             item["published_at_iso"] = ninova_datetime_iso(item.get("published_at"))
+            item["date"] = item.get("published_at")
+            item["date_iso"] = item["published_at_iso"]
         result: dict[str, Any] = {
             "count": len(announcements),
             "announcements": announcements,
