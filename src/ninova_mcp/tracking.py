@@ -91,6 +91,31 @@ def past_term_courses(state: dict[str, Any]) -> dict[str, str]:
     return {url: term for url, term in terms.items() if _term_order(term) < newest}
 
 
+def _compact_code(value: Any) -> str:
+    return "".join(str(value or "").split()).upper()
+
+
+def unregistered_courses(courses: list[dict[str, Any]], registered_rows: list[dict[str, Any]] | None) -> set[str]:
+    """URLs of Ninova classes that OBS does not list among this term's registered courses.
+
+    A class counts as past or archived only when OBS could be read and listed
+    at least one course, the class names a CRN or a code, and neither its CRN
+    nor its code is registered this term. A class without either is kept.
+    """
+    if not registered_rows:
+        return set()
+    crns = {str(row.get("crn") or "").strip() for row in registered_rows} - {""}
+    codes = {_compact_code(f"{row.get('bransKodu') or ''}{row.get('dersKodu') or ''}") for row in registered_rows} - {""}
+    past: set[str] = set()
+    for course in courses:
+        crn = str(course.get("crn") or "").strip()
+        code = "" if course.get("code_uncertain") else _compact_code(course.get("code"))
+        if not (crn or code) or crn in crns or code in codes:
+            continue
+        past.add(course["url"])
+    return past
+
+
 def snapshot_freshness(
     state: dict[str, Any],
     *,
@@ -159,6 +184,7 @@ def load_tracking_state(path: Path) -> dict[str, Any]:
         "courses": document.get("courses", {}),
         "updates": document.get("updates", []),
         "enrollment_coverage": document.get("enrollment_coverage", {"status": "unknown"}),
+        "skipped_courses": document.get("skipped_courses", {}),
     }
 
 
@@ -236,7 +262,12 @@ def snapshot_entities(snapshot: dict[str, Any]) -> dict[str, dict[str, dict[str,
         "lesson_files": _normalize_collection(overview["lesson_files"], key_fields=["url", "path", "name"]),
         "grades": _normalize_collection(overview["grades"]["grades"], key_fields=["title"]),
         "message_topics": _normalize_collection(overview["message_board"]["topics"], key_fields=["url", "title"]),
-        "attendance_weeks": _normalize_collection(overview["attendance"]["weeks"], key_fields=["week"]),
+        # ``not_entered`` follows from the marks of the later weeks; comparing it
+        # would report old weeks as changed whenever a new week is entered.
+        "attendance_weeks": _normalize_collection(
+            [{key: value for key, value in week.items() if key != "not_entered"} for week in overview["attendance"]["weeks"]],
+            key_fields=["week"],
+        ),
         "active_remote_sessions": _normalize_collection(
             overview["remote_learning"]["active_sessions"],
             key_fields=["url", "Ad", "Başlık", "text"],

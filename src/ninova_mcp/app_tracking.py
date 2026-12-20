@@ -43,6 +43,7 @@ from .tracking import (
     save_tracking_state,
     scope_observation,
     snapshot_freshness,
+    unregistered_courses,
     utc_now_iso,
 )
 from .tracking_coverage import coverage, scope_coverage
@@ -144,8 +145,9 @@ class TrackingToolsMixin:
         course_limit: int | None = None,
         include_assignment_details: bool = False,
         include_past_terms: Annotated[bool, Field(description=(
-            "Also reread courses whose stored class info names an older term than the newest tracked "
-            "course (old internship classes, for example). They are skipped by default."
+            "Also reread past or archived courses (old internship classes, for example). By default a "
+            "course is skipped when its stored class info names an older term than the newest tracked "
+            "course, or, when OBS can be read, when neither its CRN nor its code is registered this term."
         ))] = False,
     ) -> dict[str, Any]:
         enrollment = self.list_courses(refresh=True)
@@ -166,6 +168,13 @@ class TrackingToolsMixin:
         # Known from the class info stored by an earlier sync; a course read for
         # the first time is always read.
         past_terms = {} if include_past_terms else past_term_courses(state)
+        # Known before any class is read: OBS lists this term's registered
+        # courses, so a past class is skipped from the first sync on.
+        registered = None if include_past_terms else self._registered_rows_for_sync()
+        not_registered = unregistered_courses(enrollment["courses"], registered)
+        skipped_courses = {
+            url: entry for url, entry in (state.get("skipped_courses") or {}).items() if url in current_course_urls
+        }
         skipped_past: list[dict[str, Any]] = []
         previous_enrollment = state.get("enrollment_coverage") or coverage("unknown", "legacy_or_missing_coverage")
         enrollment_complete = observed_enrollment["status"] == "complete"
@@ -186,12 +195,18 @@ class TrackingToolsMixin:
                 f"Ders eşitleniyor ({steps.done + 1}/{len(courses)}): "
                 f"{course.get('code') or course.get('title') or 'ders'}"
             )
-            if course["url"] in past_terms and course["url"] in state["courses"]:
-                state["courses"][course["url"]]["past_term_skipped"] = {
-                    "term": past_terms[course["url"]], "at": synced_at,
-                }
-                skipped_past.append({**course_reference(course), "term": past_terms[course["url"]]})
+            stored = course["url"] in state["courses"]
+            if (course["url"] in past_terms and stored) or course["url"] in not_registered:
+                signal = "stored_term" if course["url"] in past_terms and stored else "obs_registration"
+                marker = {"term": past_terms.get(course["url"]), "at": synced_at, "signal": signal}
+                if stored:
+                    state["courses"][course["url"]]["past_term_skipped"] = marker
+                else:
+                    # Never read: kept apart, so it is not taken for a course missing from the snapshot.
+                    skipped_courses[course["url"]] = {"course": course, **marker}
+                skipped_past.append({**course_reference(course), "term": marker["term"], "signal": signal})
                 continue
+            skipped_courses.pop(course["url"], None)
             try:
                 snapshot = self._collect_course_snapshot(
                     course,
@@ -270,6 +285,7 @@ class TrackingToolsMixin:
         state["last_sync_at"] = synced_at
         state["version"] = TRACKING_STATE_VERSION
         state["enrollment_coverage"] = observed_enrollment
+        state["skipped_courses"] = skipped_courses
         state["updates"] = merge_updates(state["updates"], updates)
         self._save_tracking_state_document(state)
 
@@ -287,6 +303,8 @@ class TrackingToolsMixin:
         }
         if skipped_past:
             result["skipped_past_term_courses"] = skipped_past
+        if not include_past_terms:
+            result["obs_registration_check"] = "used" if registered else "unavailable"
         # What was just read becomes searchable (search_content). No request is made for it.
         indexer = getattr(self, "_index_tracking_state", None)
         indexed = indexer(state) if indexer is not None else None
@@ -428,7 +446,13 @@ class TrackingToolsMixin:
         incomplete_courses: list[dict[str, Any]] = []
         now = datetime.now(tz=UTC)
         upper_bound = now.timestamp() + max(1, min(days, 180)) * 86400
-        past_terms = {} if include_past_terms else past_term_courses(state)
+        past_terms = {} if include_past_terms else {
+            **past_term_courses(state),
+            **{
+                url: None for url, entry in state["courses"].items()
+                if (entry.get("past_term_skipped") or {}).get("signal") == "obs_registration"
+            },
+        }
 
         for course_url, course_entry in state["courses"].items():
             if course_url in past_terms:
@@ -519,7 +543,7 @@ class TrackingToolsMixin:
         if past_terms:
             result["excluded_past_term_courses"] = [
                 {**course_reference(state["courses"][url]["course"]), "term": term}
-                for url, term in past_terms.items()
+                for url, term in past_terms.items() if url in state["courses"]
             ]
         if refresh_info is not None:
             result["refresh"] = refresh_info
@@ -568,7 +592,10 @@ class TrackingToolsMixin:
             return {"checked": False, "reason": "course_list_not_cached"}
         current = {course["url"]: course for course in cached}
         tracked = {url: entry.get("course") or {"url": url} for url, entry in state["courses"].items()}
-        missing = [course_reference(course) for url, course in current.items() if url not in tracked]
+        skipped = set(state.get("skipped_courses") or {})
+        missing = [
+            course_reference(course) for url, course in current.items() if url not in tracked and url not in skipped
+        ]
         extra = [course_reference(course) for url, course in tracked.items() if url not in current]
         return {
             "checked": True,
@@ -577,6 +604,19 @@ class TrackingToolsMixin:
             "not_in_course_list": extra,
             "differs": bool(missing or extra),
         }
+
+    def _registered_rows_for_sync(self) -> list[dict[str, Any]] | None:
+        """This term's registered OBS courses, or ``None`` when OBS cannot be read.
+
+        Uses the course lookup's reader, which never starts a login of its own.
+        """
+        reader = getattr(self, "_registered_rows_for_course_lookup", None)
+        if reader is None:
+            return None
+        try:
+            return reader()
+        except Exception:
+            return None
 
     def _load_tracking_state_document(self) -> dict[str, Any]:
         return load_tracking_state(self.tracking_state_path)
