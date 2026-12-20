@@ -1,14 +1,17 @@
 """Named tool groups ("toolsets") that can be switched on and off.
 
-The server registers every tool by default, and each tool's name, description
-and schema is sent to the model at the start of a conversation. Two
-environment variables let a user publish only the groups they need:
+Each tool's name, description and schema is sent to the model, so the server
+publishes only the everyday groups unless asked for more (``DEFAULT_TOOLSETS``).
+Clients with a hard tool limit (Cursor, Windsurf, VS Code) need this; clients
+that load tools on demand (Claude Code's tool search) can take ``all``.
 
-- ``NINOVA_TOOLSETS``: comma-separated allow-list of groups.
+- ``NINOVA_TOOLSETS``: comma-separated allow-list of groups; ``all`` turns
+  every group on and ``default`` names the default groups, so
+  ``default,kovan`` adds one group.
 - ``NINOVA_DISABLED_TOOLSETS``: comma-separated groups to switch off.
 
-With neither set, every group is on. The ``core`` group is always on so a
-user can still diagnose their setup. Unknown group names fail at startup.
+With neither set, the default groups are on. The ``core`` group (diagnostics
+and the overview tools) is always on. Unknown group names fail at startup.
 
 This module must not import ``server``, ``server_build`` or ``cli`` (they
 import it). The mapping below is checked against ``TOOLS`` from
@@ -26,6 +29,10 @@ from .env import load_ninova_env
 ALLOW_ENV = "NINOVA_TOOLSETS"
 DENY_ENV = "NINOVA_DISABLED_TOOLSETS"
 CORE_TOOLSET = "core"
+ALL_ALIAS = "all"
+DEFAULT_ALIAS = "default"
+# On when NINOVA_TOOLSETS is not set: the groups a student uses every day.
+DEFAULT_TOOLSETS = ("core", "ninova", "files", "obs", "mail", "planning", "moodle")
 
 
 class ToolsetError(RuntimeError):
@@ -35,11 +42,13 @@ class ToolsetError(RuntimeError):
 # name -> (one-line description, tool names). Order is the display order.
 TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "core": (
-        "Always on: login and session diagnostics",
+        "Always on: login and session diagnostics, and the overview tools",
         (
             "auth_status",
             "refresh_session",
             "obs_auth_status",
+            "get_digest",
+            "get_week_overview",
         ),
     ),
     "ninova": (
@@ -65,7 +74,6 @@ TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
             "sync_all_courses",
             "get_updates",
             "get_upcoming_deadlines",
-            "get_digest",
             "search_content",
         ),
     ),
@@ -98,7 +106,6 @@ TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
             "obs_get_course_grades",
             "obs_get_attendance",
             "get_attendance_overview",
-            "get_week_overview",
             "obs_get_schedule",
             "obs_get_graduation_remaining",
             "obs_download_transcript",
@@ -319,6 +326,16 @@ TOOL_TO_TOOLSET: dict[str, str] = {
 def _parse(variable: str, env: Mapping[str, str]) -> list[str]:
     names = [item.strip().lower() for item in env.get(variable, "").split(",")]
     names = [name for name in names if name]
+    if variable == ALLOW_ENV:
+        expanded: list[str] = []
+        for name in names:
+            if name == ALL_ALIAS:
+                expanded += TOOLSET_NAMES
+            elif name == DEFAULT_ALIAS:
+                expanded += DEFAULT_TOOLSETS
+            else:
+                expanded.append(name)
+        names = expanded
     unknown = sorted(set(names) - set(TOOLSET_NAMES))
     if unknown:
         raise ToolsetError(
@@ -328,7 +345,9 @@ def _parse(variable: str, env: Mapping[str, str]) -> list[str]:
     return names
 
 
-def enabled_toolsets(env: Mapping[str, str] | None = None) -> list[str]:
+def enabled_toolsets(
+    env: Mapping[str, str] | None = None, *, defaults: Iterable[str] = DEFAULT_TOOLSETS,
+) -> list[str]:
     """Return the active toolset names, in display order.
 
     Raises ``ToolsetError`` for an unknown name or an attempt to disable the
@@ -342,7 +361,7 @@ def enabled_toolsets(env: Mapping[str, str] | None = None) -> list[str]:
             f"{DENY_ENV} cannot disable '{CORE_TOOLSET}': it is always on. "
             f"Valid toolsets: {', '.join(TOOLSET_NAMES)}."
         )
-    active = set(allowed) if allowed else set(TOOLSET_NAMES)
+    active = set(allowed) if allowed else set(defaults)
     active -= denied
     active.add(CORE_TOOLSET)
     return [name for name in TOOLSET_NAMES if name in active]
@@ -351,14 +370,16 @@ def enabled_toolsets(env: Mapping[str, str] | None = None) -> list[str]:
 def filter_tool_names(
     tool_names: Iterable[str],
     env: Mapping[str, str] | None = None,
+    *,
+    defaults: Iterable[str] = DEFAULT_TOOLSETS,
 ) -> list[str]:
     """Keep the tools whose toolset is active, preserving the given order.
 
-    With neither variable set this returns ``tool_names`` unchanged. A tool
+    With neither variable set this keeps the default groups. A tool
     that has no toolset is kept, so a missing mapping can never hide a tool
     silently; the partition test is what catches that case.
     """
-    active = set(enabled_toolsets(env))
+    active = set(enabled_toolsets(env, defaults=defaults))
     return [
         name
         for name in tool_names

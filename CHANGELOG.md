@@ -20,6 +20,24 @@
 
 ### İyileştirmeler
 
+- Varsayılan olarak yalnızca günlük araç grupları açık: `ninova`, `files`, `obs`, `mail`, `planning`, `moodle`
+  ve özet araçları (`get_digest`, `get_week_overview`). Diğer gruplar `NINOVA_TOOLSETS=all` ya da
+  `NINOVA_TOOLSETS=default,<grup>` ile açılıyor. `itu-mcp setup` Claude Code'u `all` ile kuruyor. Eski
+  davranış için `NINOVA_TOOLSETS=all`
+- Yeni OBS okuma araçları: ekle/bırak geçmişi, OBS duyuruları, ders anketleri, akademik takvim, seçmeli grup
+  dersleri, mikro kredi belgesi, çift ana dal ve yan dal mezuniyet durumu, not dağılımı, mezuniyet töreni
+- Yeni OBS yazma araçları, her biri önizleme ve onay koduyla: kayıt taslağını silme, iletişim bilgisi ekleme,
+  düzenleme ve silme, fotoğraf yenileme, mezuniyet töreni katılımı ve misafirler. Varsayılan açık; ayarları `0`
+  yapılınca kapanıyor. Gerçek ders kaydı (`obs_submit_course_registration`) varsayılan kapalı,
+  `NINOVA_OBS_REGISTRATION_SUBMIT=1` ile açılıyor
+- Yeni portal araçları: kampüs etkinlikleri, staj duyuruları ve bilgileri, burs başvuruları, yurt başvuruları
+- Yeni `itu_sites` grubu: akademi.itu.edu.tr akademisyen arama ve profilleri, yarı zamanlı öğrenci işi
+  duyuruları, esasları ve birimleri
+- Yeni `calendar` grubu: sınav, quiz ve teslimleri İTÜ webmail'in CalDAV takvimine yazıyor; iPhone bu takvime
+  bir kez eklenince her şey orada görünüyor. Aynı etkinlik iki kez yazılmıyor, değişenler güncelleniyor
+- Duyuru listelerinde tarih (`date`, `date_iso`), Ninova yoklamasında girilmemiş haftalar (`not_entered`),
+  eski dönem sınıfları OBS kaydına göre ilk eşitlemeden itibaren atlanıyor
+- Final tahmini açık kalan kısım için sınav bileşenlerini esas alıyor ve tek sayı yerine aralık veriyor
 - Yeni `kovan` grubu: İTÜ Kovan dosya bulutunda listeleme, ada göre arama, dosya metni okuma, indirme, kota ve
   paylaşımlar. Yükleme, klasör açma, taşıma, çöp kutusuna silme ve herkese açık bağlantı da var; her biri önce
   önizleme ve onay kodu istiyor, tekrar denenmiyor. Açık gelir, `NINOVA_KOVAN_WRITES=0` ile kapanır. Uzak sunucuda

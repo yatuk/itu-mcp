@@ -129,12 +129,21 @@ only the groups you need. Each tool belongs to exactly one group:
 | `calendar` | 3 | Write exams, quizzes and deadlines into a CalDAV calendar (İTÜ webmail, iPhone) |
 
 ```bash
+export NINOVA_TOOLSETS="all"                     # every group
+export NINOVA_TOOLSETS="default,kovan,archive"   # the everyday groups plus two
 export NINOVA_TOOLSETS="ninova,obs,archive"      # publish only these groups
-export NINOVA_DISABLED_TOOLSETS="library,mail"   # or: publish everything except these
+export NINOVA_DISABLED_TOOLSETS="library,mail"   # or: switch these off
 ```
 
-- With neither variable set, every group is on. That is the default and matches earlier
-  versions.
+- With neither variable set, the local server publishes the everyday groups only: `core`
+  (diagnostics, `get_digest`, `get_week_overview`), `ninova`, `files`, `obs`, `mail`,
+  `planning` and `moodle`. Each tool's schema is sent to the model, and clients with a hard
+  tool limit (VS Code Copilot 128, Windsurf 100, Cursor less) work better with fewer tools.
+  `all` and `default` can be combined with group names. Earlier versions published every
+  group; set `NINOVA_TOOLSETS=all` for that.
+- `itu-mcp setup` registers Claude Code with `NINOVA_TOOLSETS=all`, because Claude Code loads
+  tool definitions only when it needs them (tool search). Other clients get the default.
+- The remote HTTP server keeps publishing every group it allows when neither variable is set.
 - Both can be set together: `NINOVA_DISABLED_TOOLSETS` is applied after `NINOVA_TOOLSETS`.
 - `core` is always on, so `auth_status` is available whatever you select.
   `NINOVA_DISABLED_TOOLSETS=core` is refused.

@@ -68,6 +68,8 @@ async def exchange() -> dict:
             "NINOVA_STATE_DIR": str(Path(directory) / "state"),
             "NINOVA_SESSION_PERSIST": "0",
             "NINOVA_KEYRING": "0",
+            # Registration tools are not in the default groups.
+            "NINOVA_TOOLSETS": "all",
             "NINOVA_USERNAME": "",
             "NINOVA_PASSWORD": "",
             "REGISTRATION_TEST_SECRET": "synthetic-private-environment-value",

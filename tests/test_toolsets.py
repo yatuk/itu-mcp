@@ -86,7 +86,11 @@ class PartitionTests(unittest.TestCase):
 
     def test_core_contains_auth_status_and_is_served_remotely(self) -> None:
         self.assertIn("auth_status", CORE_TOOL_NAMES)
-        self.assertFalse(CORE_TOOL_NAMES & REMOTE_EXCLUDED_TOOLS)
+        # The overview tools are always on locally; they read mail, so the
+        # remote server leaves them out. The diagnostics are served remotely.
+        overviews = {"get_digest", "get_week_overview"}
+        self.assertLessEqual(overviews, CORE_TOOL_NAMES)
+        self.assertFalse((CORE_TOOL_NAMES - overviews) & REMOTE_EXCLUDED_TOOLS)
         self.assertFalse(CORE_TOOL_NAMES & MAIL_TOOL_NAMES)
 
     def test_mail_toolset_matches_mail_tool_names(self) -> None:
@@ -113,11 +117,22 @@ class PartitionTests(unittest.TestCase):
 
 
 class SelectionTests(unittest.TestCase):
-    def test_default_is_every_tool_in_the_same_order(self) -> None:
-        self.assertEqual(filter_tool_names(LOCAL_TOOL_NAMES, {}), LOCAL_TOOL_NAMES)
-        self.assertEqual(enabled_toolsets({}), list(TOOLSET_NAMES))
+    def test_default_is_the_everyday_groups_in_the_same_order(self) -> None:
+        from ninova_mcp.toolsets import DEFAULT_TOOLSETS
+
+        defaults = [name for name in TOOLSET_NAMES if name in DEFAULT_TOOLSETS]
+        everyday = [name for name in LOCAL_TOOL_NAMES if name in _tools_of(*DEFAULT_TOOLSETS)]
+        self.assertEqual(enabled_toolsets({}), defaults)
+        self.assertEqual(filter_tool_names(LOCAL_TOOL_NAMES, {}), everyday)
         blank = {"NINOVA_TOOLSETS": " ", "NINOVA_DISABLED_TOOLSETS": ","}
-        self.assertEqual(filter_tool_names(LOCAL_TOOL_NAMES, blank), LOCAL_TOOL_NAMES)
+        self.assertEqual(filter_tool_names(LOCAL_TOOL_NAMES, blank), everyday)
+        self.assertNotIn("kovan", enabled_toolsets({}))
+        self.assertNotIn("archive", enabled_toolsets({}))
+
+    def test_all_and_default_aliases(self) -> None:
+        self.assertEqual(filter_tool_names(LOCAL_TOOL_NAMES, {"NINOVA_TOOLSETS": "all"}), LOCAL_TOOL_NAMES)
+        self.assertIn("kovan", enabled_toolsets({"NINOVA_TOOLSETS": "default,kovan"}))
+        self.assertIn("mail", enabled_toolsets({"NINOVA_TOOLSETS": "default,kovan"}))
 
     def test_allow_list_keeps_only_named_toolsets_plus_core(self) -> None:
         selected = filter_tool_names(
@@ -130,7 +145,7 @@ class SelectionTests(unittest.TestCase):
 
     def test_deny_list_removes_only_named_toolsets(self) -> None:
         selected = filter_tool_names(
-            LOCAL_TOOL_NAMES, {"NINOVA_DISABLED_TOOLSETS": "library,mail"}
+            LOCAL_TOOL_NAMES, {"NINOVA_TOOLSETS": "all", "NINOVA_DISABLED_TOOLSETS": "library,mail"}
         )
         self.assertEqual(
             set(selected), set(LOCAL_TOOL_NAMES) - _tools_of("library", "mail")
@@ -181,7 +196,9 @@ class StdioServerTests(_IsolatedEnvTestCase):
     def _registered() -> list[str]:
         return [tool.name for tool in build_stdio_server()._tool_manager.list_tools()]
 
-    def test_default_registers_every_tool(self) -> None:
+    def test_default_registers_the_everyday_groups(self) -> None:
+        self.assertEqual(self._registered(), filter_tool_names(LOCAL_TOOL_NAMES, {}))
+        os.environ["NINOVA_TOOLSETS"] = "all"
         self.assertEqual(self._registered(), LOCAL_TOOL_NAMES)
 
     def test_selection_is_applied_at_registration(self) -> None:
@@ -210,8 +227,8 @@ class CliTests(_IsolatedEnvTestCase):
             main(list(argv))
         return buf.getvalue()
 
-    def test_list_tools_default_prints_every_tool(self) -> None:
-        self.assertEqual(self._run("--list-tools").split(), LOCAL_TOOL_NAMES)
+    def test_list_tools_default_prints_the_everyday_tools(self) -> None:
+        self.assertEqual(self._run("--list-tools").split(), filter_tool_names(LOCAL_TOOL_NAMES, {}))
 
     def test_list_tools_reflects_selection(self) -> None:
         os.environ["NINOVA_TOOLSETS"] = "mail"
@@ -220,6 +237,7 @@ class CliTests(_IsolatedEnvTestCase):
         )
 
     def test_list_toolsets_shows_counts_and_state(self) -> None:
+        os.environ["NINOVA_TOOLSETS"] = "all"
         os.environ["NINOVA_DISABLED_TOOLSETS"] = "library"
         rows = {
             line.split()[0]: line.split()[1:3]
@@ -278,10 +296,11 @@ class RemoteSelectionTests(_IsolatedEnvTestCase):
 
     def test_mail_toolset_still_needs_the_remote_mail_opt_in(self) -> None:
         os.environ["NINOVA_TOOLSETS"] = "mail"
-        self.assertEqual(set(_selected_remote_tool_names()), set(CORE_TOOL_NAMES))
+        self.assertEqual(set(_selected_remote_tool_names()), set(CORE_TOOL_NAMES) - REMOTE_EXCLUDED_TOOLS)
         os.environ["NINOVA_REMOTE_ENABLE_MAIL"] = "1"
         self.assertEqual(
-            set(_selected_remote_tool_names()), _tools_of("core", "mail") - MAIL_WRITE_TOOL_NAMES
+            set(_selected_remote_tool_names()),
+            _tools_of("core", "mail") - MAIL_WRITE_TOOL_NAMES - REMOTE_EXCLUDED_TOOLS,
         )
 
     def test_allowed_tools_cannot_name_a_tool_in_a_disabled_toolset(self) -> None:

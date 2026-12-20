@@ -172,11 +172,14 @@ Genel bakış için dört araç var. Hangisini ne zaman kullanacağın:
 | Ninova ana sayfası | `get_dashboard`: yalnızca Ninova'nın kendi özeti |
 
 
-Araç sayısı fazla gelirse yalnızca kullandığın grupları aç. Asistan doğru aracı bulmakta daha az zorlanır:
+Varsayılan olarak yalnızca günlük gruplar açık: `ninova`, `files`, `obs`, `mail`, `planning`, `moodle` ve özet araçları. Az araç, asistanın doğru aracı seçmesini kolaylaştırıyor; Cursor, Windsurf ve VS Code'un araç sınırı da aşılmıyor. Diğer grupları (`kovan`, `archive`, `library`, `public`, `campus`, `portal`, `registration`, `ceremony`, `hocametre`, `itu_sites`, `calendar`) istediğinde aç:
 
 ```bash
-NINOVA_TOOLSETS=ninova,obs,archive
+NINOVA_TOOLSETS=all                  # hepsi
+NINOVA_TOOLSETS=default,kovan        # günlük gruplar ve Kovan
 ```
+
+`itu-mcp setup`, Claude Code'u `all` ile kurar; Claude Code araç tanımlarını yalnızca gerektiğinde yüklüyor.
 
 Hazır akışlar, asistanın destekliyorsa `/` menüsünde çıkar: `weekly_briefing`, `plan_next_term`, `registration_week`, `check_course_eligibility`, `research_course`, `gpa_scenario`.
 

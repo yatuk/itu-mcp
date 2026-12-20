@@ -310,7 +310,7 @@ def test_connect_does_not_strip_the_password_when_the_keychain_is_empty(keychain
 
 def test_connect_claude_code_runs_a_list_or_prints_the_command(home, capsys, monkeypatch):
     assert run(["connect", "claude-code"]) == 0
-    assert "claude mcp add itu --scope user --" in output(capsys)
+    assert "claude mcp add itu --scope user -e NINOVA_TOOLSETS=all --" in output(capsys)
 
     calls: list[list[str]] = []
 
@@ -326,7 +326,7 @@ def test_connect_claude_code_runs_a_list_or_prints_the_command(home, capsys, mon
     assert run(["connect", "claude-code"]) == 0
     command, args = client_config.server_command()
     assert calls == [
-        ["/bin/claude", "mcp", "add", "itu", "--scope", "user", "--", command, *args]
+        ["/bin/claude", "mcp", "add", "itu", "--scope", "user", "-e", "NINOVA_TOOLSETS=all", "--", command, *args]
     ]
 
 

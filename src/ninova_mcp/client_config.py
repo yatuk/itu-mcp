@@ -354,7 +354,12 @@ def register_json_client(
 
 
 def claude_code_argv(command: str, args: list[str], executable: str = "claude") -> list[str]:
-    return [executable, "mcp", "add", SERVER_KEY, "--scope", "user", "--", command, *args]
+    # Claude Code loads tool definitions on demand (tool search), so every group
+    # can be on there; clients with a hard tool limit keep the default groups.
+    return [
+        executable, "mcp", "add", SERVER_KEY, "--scope", "user",
+        "-e", "NINOVA_TOOLSETS=all", "--", command, *args,
+    ]
 
 
 def codex_argv(command: str, args: list[str], executable: str = "codex") -> list[str]:

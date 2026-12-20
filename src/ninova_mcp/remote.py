@@ -32,7 +32,7 @@ from .remote_security import (
 )
 from .server_build import ToolCallGate
 from .tool_registry import DESTRUCTIVE_TOOL_NAMES, KOVAN_WRITE_TOOL_NAMES, OBS_WRITE_TOOL_NAMES
-from .toolsets import filter_tool_names
+from .toolsets import TOOLSET_NAMES, filter_tool_names
 from .server import (
     MAIL_TOOL_NAMES,
     OBS_REGISTRATION_WRITE_TOOL_NAMES,
@@ -92,8 +92,10 @@ def _selected_remote_tool_names() -> list[str]:
         ) and name not in _ALL_NEVER_REMOTE
     ]
     # Toolset selection only narrows the list; with both variables unset it
-    # returns the list unchanged. The rules above and below still apply.
-    available = filter_tool_names(available)
+    # returns the list unchanged (the remote server has its own allow-list, so
+    # the local default groups do not apply here). The rules above and below
+    # still apply.
+    available = filter_tool_names(available, defaults=TOOLSET_NAMES)
     configured = _split_csv_env("NINOVA_REMOTE_ALLOWED_TOOLS")
     if not configured:
         return available

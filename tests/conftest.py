@@ -15,3 +15,7 @@ os.environ.setdefault("NINOVA_PASSWORD", "dummy")
 # Tests that drop the placeholders must never read the developer's real OS
 # keychain. The keychain tests inject a fake ``keyring`` module instead.
 os.environ["NINOVA_KEYRING"] = "0"
+# Most tests reach tools from every group through the real server; the local
+# default (only the everyday groups) is tested in test_toolsets.py with an
+# explicit environment.
+os.environ.setdefault("NINOVA_TOOLSETS", "all")
