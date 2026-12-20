@@ -350,7 +350,20 @@ own routes such as `/Sinif/<id>.<id>/Notlar`, `/MesajPanosu`, `/Yoklama`, and
   returns `change_summary` (a headline and short Turkish lines grouped by course) instead of
   the raw records; `since` takes an ISO date. `sync_all_courses` returns the same summary
   for the changes it just found.
-- `get_upcoming_deadlines` — upcoming assignment deadlines from the tracking state.
+- `get_upcoming_deadlines` — upcoming assignment deadlines from the tracking state. Courses whose
+  stored class info names an older term than the newest tracked course (old internship classes)
+  are left out and listed in `excluded_past_term_courses`; `include_past_terms=true` keeps them.
+  `sync_all_courses` skips rereading those courses the same way (`skipped_past_term_courses`).
+  A course whose term is unknown, for example on its first sync, is always read.
+- `get_digest(since, days, refresh, include_mail, include_past_terms)`: one call instead of about
+  18. `changes` comes first and lists what changed since the previous digest: new grades (Ninova,
+  OBS letter and midterm, physics pool), new and edited announcements (Ninova and Moodle, edits
+  with a capped added/removed line diff), changed deadlines (`previous_due` -> `due`), newly
+  entered attendance, new assignments and new Turnitin digital receipts (from mail headers only).
+  The current summary follows. Each source is read on its own; `sources` gives `ok`, `partial`,
+  `error` or `switched_off` per source, and a failing source keeps its previous snapshot entries.
+  The first call stores a baseline only. The snapshot is `<state>/digest-state.json`, written
+  owner-only. Not served on the remote HTTP transport, since it reads mail.
 - `search_content(query, course, kinds, limit, offset)`: search the local index of content
   that was already fetched (see "Local search index" below). Makes no request.
 - `read_page`: read and structure any Ninova HTML page. Like every tool that takes a URL

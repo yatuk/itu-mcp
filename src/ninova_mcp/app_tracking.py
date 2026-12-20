@@ -39,6 +39,7 @@ from .tracking import (
     load_tracking_state,
     merge_course_snapshot,
     merge_updates,
+    past_term_courses,
     save_tracking_state,
     scope_observation,
     snapshot_freshness,
@@ -142,6 +143,10 @@ class TrackingToolsMixin:
         file_max_depth: int = 3,
         course_limit: int | None = None,
         include_assignment_details: bool = False,
+        include_past_terms: Annotated[bool, Field(description=(
+            "Also reread courses whose stored class info names an older term than the newest tracked "
+            "course (old internship classes, for example). They are skipped by default."
+        ))] = False,
     ) -> dict[str, Any]:
         enrollment = self.list_courses(refresh=True)
         courses = enrollment["courses"]
@@ -158,6 +163,10 @@ class TrackingToolsMixin:
         updates: list[dict[str, Any]] = []
         course_results: list[dict[str, Any]] = []
         errors: list[dict[str, Any]] = []
+        # Known from the class info stored by an earlier sync; a course read for
+        # the first time is always read.
+        past_terms = {} if include_past_terms else past_term_courses(state)
+        skipped_past: list[dict[str, Any]] = []
         previous_enrollment = state.get("enrollment_coverage") or coverage("unknown", "legacy_or_missing_coverage")
         enrollment_complete = observed_enrollment["status"] == "complete"
         if not enrollment_complete:
@@ -177,6 +186,12 @@ class TrackingToolsMixin:
                 f"Ders eşitleniyor ({steps.done + 1}/{len(courses)}): "
                 f"{course.get('code') or course.get('title') or 'ders'}"
             )
+            if course["url"] in past_terms and course["url"] in state["courses"]:
+                state["courses"][course["url"]]["past_term_skipped"] = {
+                    "term": past_terms[course["url"]], "at": synced_at,
+                }
+                skipped_past.append({**course_reference(course), "term": past_terms[course["url"]]})
+                continue
             try:
                 snapshot = self._collect_course_snapshot(
                     course,
@@ -270,6 +285,8 @@ class TrackingToolsMixin:
             "enrollment_coverage": observed_enrollment,
             "tracking_state_path": str(self.tracking_state_path),
         }
+        if skipped_past:
+            result["skipped_past_term_courses"] = skipped_past
         # What was just read becomes searchable (search_content). No request is made for it.
         indexer = getattr(self, "_index_tracking_state", None)
         indexed = indexer(state) if indexer is not None else None
@@ -345,6 +362,10 @@ class TrackingToolsMixin:
         self,
         days: int = 14,
         refresh: bool = False,
+        include_past_terms: Annotated[bool, Field(description=(
+            "Also list deadlines of courses of an older term than the newest tracked course. "
+            "They are left out by default."
+        ))] = False,
     ) -> dict[str, Any]:
         max_age = tracking_max_age_seconds()
         state = self._load_tracking_state_document()
@@ -376,7 +397,10 @@ class TrackingToolsMixin:
                     # An automatic refresh reads everything except the file
                     # inventories, which deadlines do not need and which are
                     # most of a crawl. The stored inventories are kept.
-                    synced = self.sync_all_courses() if refresh else self.sync_all_courses(include_files=False)
+                    synced = (
+                        self.sync_all_courses(include_past_terms=include_past_terms) if refresh
+                        else self.sync_all_courses(include_files=False, include_past_terms=include_past_terms)
+                    )
                 except Exception as exc:
                     refresh_info["error"] = str(exc) or type(exc).__name__
                 else:
@@ -404,8 +428,11 @@ class TrackingToolsMixin:
         incomplete_courses: list[dict[str, Any]] = []
         now = datetime.now(tz=UTC)
         upper_bound = now.timestamp() + max(1, min(days, 180)) * 86400
+        past_terms = {} if include_past_terms else past_term_courses(state)
 
-        for course_entry in state["courses"].values():
+        for course_url, course_entry in state["courses"].items():
+            if course_url in past_terms:
+                continue
             course = course_entry["course"]
             assignments = course_entry["snapshot"]["overview"]["assignments"]
             observed = scope_observation(course_entry["snapshot"], "assignments")
@@ -489,6 +516,11 @@ class TrackingToolsMixin:
             "enrollment_coverage": enrollment_status,
             "course_set_check": course_set,
         }
+        if past_terms:
+            result["excluded_past_term_courses"] = [
+                {**course_reference(state["courses"][url]["course"]), "term": term}
+                for url, term in past_terms.items()
+            ]
         if refresh_info is not None:
             result["refresh"] = refresh_info
         if freshness["stale_courses"]:
@@ -504,6 +536,24 @@ class TrackingToolsMixin:
                 + " Call again with refresh=true, or tell the user the deadlines could not be verified."
             )
         return result
+
+    def get_digest(
+        self,
+        since: Annotated[str | None, Field(description=(
+            "ISO date or date-time from which recent mail and announcements are listed. Defaults to the "
+            "previous digest, or seven days ago. Changes are always counted from the previous digest."
+        ))] = None,
+        days: int = 14,
+        refresh: bool = False,
+        include_mail: bool = True,
+        include_past_terms: bool = False,
+    ) -> dict[str, Any]:
+        from .digest import build_digest
+
+        return build_digest(
+            self, since=since, days=days, refresh=refresh,
+            include_mail=include_mail, include_past_terms=include_past_terms,
+        )
 
     def _tracked_course_set_check(self, state: dict[str, Any]) -> dict[str, Any]:
         """Compare the tracked courses with the cached course list, without a request.

@@ -6,6 +6,53 @@ from typing import Any
 
 TRACKING_TOOLS: list[dict[str, Any]] = [
     {
+        "name": "get_digest",
+        "title": "Digest With Changes",
+        "description": (
+            "One call for 'what is new': recent mail headers, Ninova and Moodle announcements, Ninova, OBS "
+            "and physics pool grades, Ninova and Moodle deadlines, attendance and Turnitin receipts. "
+            "changes comes first and lists what changed since the previous digest: new_grades, "
+            "new_announcements, edited_announcements (with a short added/removed line diff), "
+            "changed_deadlines (previous_due -> due), new_attendance, new_assignments and "
+            "turnitin_receipts. The first call only stores a baseline (baseline_created=true). Each "
+            "source is read on its own: sources says ok, partial, error or switched_off for each, and an "
+            "error there means unknown, never 'nothing changed'. Ninova data comes from the tracking "
+            "snapshot, refreshed automatically when stale (refresh=true forces a full sync). Courses of "
+            "past terms are left out unless include_past_terms=true. Turnitin receipts are read from mail "
+            "headers only. The snapshot is stored owner-only in the state directory."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "since": {
+                    "type": "string",
+                    "description": (
+                        "ISO date or date-time from which recent mail and announcements are listed. "
+                        "Defaults to the previous digest, or seven days ago. Changes are always counted "
+                        "from the previous digest."
+                    ),
+                },
+                "days": {
+                    "type": "integer", "minimum": 1, "maximum": 60, "default": 14,
+                    "description": "How many days ahead to list deadlines.",
+                },
+                "refresh": {
+                    "type": "boolean", "default": False,
+                    "description": "Run a full Ninova sync first, even when the tracking snapshot is recent.",
+                },
+                "include_mail": {
+                    "type": "boolean", "default": True,
+                    "description": "Read mail headers and Turnitin receipts.",
+                },
+                "include_past_terms": {
+                    "type": "boolean", "default": False,
+                    "description": "Also include Ninova courses of an older term than the newest tracked course.",
+                },
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
         "name": "get_course_overview",
         "title": "Get Course Overview",
         "description": (
@@ -86,6 +133,15 @@ TRACKING_TOOLS: list[dict[str, Any]] = [
                     "description": (
                         "When true, fetch each assignment detail/upload page during sync. "
                         "Much slower; list-page dates and counts are usually enough for deadlines."
+                    ),
+                },
+                "include_past_terms": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": (
+                        "Also reread courses whose stored class info names an older term than the newest "
+                        "tracked course (old internship classes, for example). They are skipped by default "
+                        "and listed in skipped_past_term_courses."
                     ),
                 },
             },
@@ -170,6 +226,14 @@ TRACKING_TOOLS: list[dict[str, Any]] = [
                     "description": (
                         "Run a full sync before computing deadlines, even when the snapshot is recent. "
                         "A stale snapshot is refreshed without this flag."
+                    ),
+                },
+                "include_past_terms": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": (
+                        "Also list deadlines of courses of an older term than the newest tracked course. "
+                        "They are left out by default and named in excluded_past_term_courses."
                     ),
                 },
             },
