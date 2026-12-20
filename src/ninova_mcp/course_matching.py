@@ -20,6 +20,9 @@ _ROMAN = {
     "vi": "6", "vii": "7", "viii": "8", "ix": "9", "x": "10",
 }
 _CRN_RE = re.compile(r"(?:crn\s*:?\s*)?(\d{4,6})")
+# A Ninova class id: a bare number of four or more digits, or the ``<course>.<class>``
+# pair of a ``/Sinif/<course>.<class>`` URL.
+_CLASS_ID_RE = re.compile(r"(?:sinif\s*/?\s*)?(\d{4,}|\d+\.\d+)")
 
 # Tiers that are an exact identification. Every other tier is reported to the
 # caller as ``matched_by`` so a tolerant match is never silent.
@@ -44,6 +47,12 @@ def crn_of(value: str | None) -> str | None:
     return match.group(1) if match else None
 
 
+def class_id_of(value: str | None) -> str | None:
+    """Return a Ninova class id reference (``258697`` or ``7.258697``), or ``None``."""
+    match = _CLASS_ID_RE.fullmatch(normalize_lookup_text(value).strip())
+    return match.group(1) if match else None
+
+
 def match_courses(
     reference: str,
     items: Sequence[Any],
@@ -52,12 +61,15 @@ def match_courses(
     names: Callable[[Any], Iterable[str | None]],
     crn: Callable[[Any], str | None],
     partial_text: Callable[[Any], Iterable[str | None]] | None = None,
+    ids: Callable[[Any], Iterable[str | None]] | None = None,
 ) -> tuple[str | None, list[Any]]:
     """Return ``(tier, candidates)`` for the first tier with any candidate.
 
     Tiers in order: ``code`` (spacing and case ignored), ``code_without_suffix``
     (same branch and number, one side has a letter suffix the other lacks),
-    ``crn``, ``name`` (same words), ``name_words`` (every word of the reference
+    ``crn`` or ``class_id`` (a Ninova class id from ``ids``; a number that is
+    the CRN of one course and the class id of another gives both as
+    ``crn_or_class_id``), ``name`` (same words), ``name_words`` (every word of the reference
     occurs in the name) and ``partial_text`` (the reference is a substring).
     ``(None, [])`` means nothing matched.
     """
@@ -80,10 +92,20 @@ def match_courses(
             return "code_without_suffix", found
 
     target_crn = crn_of(reference)
+    by_crn: list[Any] = []
     if target_crn is not None:
-        found = pick(lambda index: str(crn(items[index]) or "").strip() == target_crn)
-        if found:
-            return "crn", found
+        by_crn = pick(lambda index: str(crn(items[index]) or "").strip() == target_crn)
+    target_id = class_id_of(reference) if ids is not None else None
+    by_id: list[Any] = []
+    if target_id is not None and ids is not None:
+        by_id = pick(lambda index: target_id in {str(value) for value in ids(items[index]) if value})
+    if by_crn and by_id:
+        extra = [item for item in by_id if not any(item is other for other in by_crn)]
+        return ("crn_or_class_id", by_crn + extra) if extra else ("crn", by_crn)
+    if by_crn:
+        return "crn", by_crn
+    if by_id:
+        return "class_id", by_id
 
     target_tokens = name_tokens(reference)
     if target_tokens:

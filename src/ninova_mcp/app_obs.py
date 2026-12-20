@@ -67,18 +67,9 @@ def _match_registered(course: str, items: list[dict[str, Any]]) -> tuple[str | N
     Codes are compared without spacing or case (``cen354e``), names without
     accents or case and with Roman and Arabic numerals as equal (``fizik 2``).
     """
-    from .course_matching import match_courses
+    from .course_resolver import match_obs
 
-    return match_courses(
-        course,
-        items,
-        codes=lambda item: (f"{item.get('bransKodu') or ''} {item.get('dersKodu') or ''}",),
-        names=lambda item: (item.get("dersAdiTR"), item.get("dersAdiEN")),
-        crn=lambda item: str(item.get("crn") or "") or None,
-        partial_text=lambda item: (" ".join(
-            str(item.get(key) or "") for key in ("bransKodu", "dersKodu", "dersAdiTR", "dersAdiEN", "crn")
-        ),),
-    )
+    return match_obs(course, items)
 
 
 class ObsRecordToolsMixin:
@@ -234,6 +225,7 @@ class ObsRecordToolsMixin:
         schedule = self.obs.get_schedule(resolved["akademikDonemId"])
         final_calendar = self.obs.get_final_calendar(resolved["akademikDonemId"])
         meetings, recognized = weekly_schedule(schedule)
+        self._turkish_meeting_titles(meetings, resolved)
         result: dict[str, Any] = {
             "semester": resolved if include_raw else term_reference(resolved),
             "weekly_schedule": meetings,
@@ -251,6 +243,33 @@ class ObsRecordToolsMixin:
         result["final_calendar"] = reduce_term_payload(final_calendar, resolved)
         result[RAW_AVAILABLE_KEY] = raw_hint("schedule", "the unreduced final_calendar")
         return result
+
+    def _turkish_meeting_titles(self, meetings: list[dict[str, Any]], semester: dict[str, Any]) -> None:
+        """Replace a meeting title OBS gave only in English with the course's Turkish name.
+
+        The names come from the registered courses of the same term. A title
+        is replaced only when it is that course's English name, so a schedule
+        that already reads Turkish is left as it is. An unreadable course list
+        changes nothing.
+        """
+        from .course_resolver import course_display_name
+
+        try:
+            payload = self.obs.list_registered_courses(semester["akademikDonemId"])
+        except Exception:  # an optional enrichment; the schedule stands without it
+            return
+        rows = payload.get("kayitSinifResultList") if isinstance(payload, dict) else None
+        if not isinstance(rows, list):
+            return
+        rows = [row for row in rows if isinstance(row, dict)]
+        english = {normalize_lookup_text(str(row.get("dersAdiEN"))) for row in rows if row.get("dersAdiEN")}
+        for meeting in meetings:
+            title = meeting.get("title")
+            if not title or normalize_lookup_text(str(title)) not in english:
+                continue
+            name = course_display_name(meeting.get("course_code"), obs_rows=rows, crn=meeting.get("crn"))
+            if name and name != title:
+                meeting["title"] = name
 
     def obs_get_graduation_remaining(
         self, program_id: int | None = None, include_raw: bool = False,

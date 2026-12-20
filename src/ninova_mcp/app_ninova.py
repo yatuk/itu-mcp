@@ -6,9 +6,10 @@ course reference, walking a file directory and the course URL helpers.
 
 from __future__ import annotations
 
+import functools
 import re
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Callable, TypeVar
 from urllib.parse import urlparse
 
 from .assignment_upload import (
@@ -33,6 +34,11 @@ from .assignment_upload import (
     uploads_disabled,
 )
 from .client import NinovaClient, NinovaError
+from .course_resolver import (
+    CourseNotOnNinova,
+    not_on_ninova_result,
+    resolve_course,
+)
 from .local_files import LocalFileError, resolve_upload_file
 from .tool_params import publish_include_raw
 from .parsing import (
@@ -63,6 +69,8 @@ from .tracking_coverage import coverage, enrollment_coverage, scope_coverage
 from .app_base import COURSES_CACHE_KEY, server_namespace
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+# Registered OBS courses, read for course lookup when Ninova has no match.
+REGISTERED_ROWS_CACHE_KEY = "obs_registered_rows"
 # The assignment upload page, as Ninova links it from an assignment and as its
 # own form posts back to it: /Sinif/<course>.<class>/Odev/<assignment>/OdevGonder
 UPLOAD_PATH_RE = re.compile(r"^/Sinif/(\d+\.\d+)/Odev/(\d+)/OdevGonder/?$")
@@ -86,42 +94,26 @@ def _names_a_course_url(reference: str) -> bool:
     )
 
 
-def _crn_of_course(item: dict[str, Any]) -> str | None:
-    if item.get("crn"):
-        return str(item["crn"])
-    # Course lists cached or stored before the crn field existed.
-    match = re.search(r"\bCRN\s*:?\s*(\d{3,6})\b", str(item.get("context") or ""), re.I)
-    return match.group(1) if match else None
-
-
-def _describe_course(item: dict[str, Any]) -> str:
-    """One candidate of an ambiguous reference, with what tells it apart from the others."""
-    details = [str(item.get("title") or "?")]
-    section = item.get("section")
-    crn = _crn_of_course(item)
-    if section and not (crn and crn in str(section)):
-        details.append(f"section {section}")
-    if crn:
-        details.append(f"CRN {crn}")
-    details.append(item["url"])
-    return f"{item.get('code') or '?'} ({'; '.join(details)})"
-
-
-def _course_label(item: dict[str, Any]) -> str:
-    if item.get("code") and item.get("title"):
-        return f"{item.get('code')} ({item['title']})"
-    return str(item.get("code") or item.get("title") or item["url"])
-
-
-def _available_courses_hint(courses: list[dict[str, Any]]) -> str:
-    available = ", ".join(_course_label(item) for item in courses[:12])
-    return f" Available courses: {available}." if available else " Course list is empty."
-
-
 def _file_inventory_status(errors: list[dict[str, str]], pages: list[dict[str, Any]]) -> str:
     if not errors:
         return "complete"
     return "partial" if pages else "failed"
+
+
+_Tool = TypeVar("_Tool", bound=Callable[..., Any])
+
+
+def _empty_when_not_on_ninova(method: _Tool) -> _Tool:
+    """A course tool's empty answer for a course registered in OBS but not on Ninova."""
+
+    @functools.wraps(method)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        try:
+            return method(*args, **kwargs)
+        except CourseNotOnNinova as exc:
+            return not_on_ninova_result(exc)
+
+    return wrapper  # type: ignore[return-value]
 
 
 class NinovaCourseToolsMixin:
@@ -193,6 +185,7 @@ class NinovaCourseToolsMixin:
             result["parse_warning"] = dashboard["parse_warning"]
         return result
 
+    @_empty_when_not_on_ninova
     def get_course_announcements(
         self,
         course: str | int,
@@ -241,6 +234,7 @@ class NinovaCourseToolsMixin:
                 result["parse_warning"] = warning
         return result
 
+    @_empty_when_not_on_ninova
     def get_course_assignments(
         self,
         course: str | int,
@@ -293,6 +287,7 @@ class NinovaCourseToolsMixin:
                 result["parse_warning"] = warning
         return result
 
+    @_empty_when_not_on_ninova
     def get_course_info(self, course: str | int) -> dict[str, Any]:
         resolved = self._resolve_course(course)
         html, response = self.client.get_html(resolved["url"] + "/SinifBilgileri")
@@ -300,6 +295,7 @@ class NinovaCourseToolsMixin:
         payload["course"] = resolved
         return payload
 
+    @_empty_when_not_on_ninova
     def get_course_sections(self, course: str | int) -> dict[str, Any]:
         resolved = self._resolve_course(course)
         html, response = self.client.get_html(resolved["url"])
@@ -310,6 +306,7 @@ class NinovaCourseToolsMixin:
             "sections": sections,
         }
 
+    @_empty_when_not_on_ninova
     def get_course_grades(self, course: str | int) -> dict[str, Any]:
         resolved = self._resolve_course(course)
         html, response = self.client.get_html(resolved["url"] + "/Notlar")
@@ -323,6 +320,7 @@ class NinovaCourseToolsMixin:
             )
         return payload
 
+    @_empty_when_not_on_ninova
     def get_course_message_board(
         self,
         course: str | int,
@@ -341,6 +339,7 @@ class NinovaCourseToolsMixin:
             "topics": topics,
         }
 
+    @_empty_when_not_on_ninova
     def get_course_attendance(self, course: str | int) -> dict[str, Any]:
         resolved = self._resolve_course(course)
         html, response = self.client.get_html(resolved["url"] + "/Yoklama")
@@ -362,6 +361,7 @@ class NinovaCourseToolsMixin:
     def _today(self) -> date:
         return datetime.now(tz=TURKIYE_TZ).date()
 
+    @_empty_when_not_on_ninova
     def get_course_remote_learning(self, course: str | int) -> dict[str, Any]:
         resolved = self._resolve_course(course)
         html, response = self.client.get_html(resolved["url"] + "/UzaktanEgitim")
@@ -369,6 +369,7 @@ class NinovaCourseToolsMixin:
         payload["course"] = resolved
         return payload
 
+    @_empty_when_not_on_ninova
     def get_course_class_files(
         self,
         course: str | int,
@@ -387,6 +388,7 @@ class NinovaCourseToolsMixin:
         payload["scope"] = "class_files"
         return self._out(payload, compact=compact)
 
+    @_empty_when_not_on_ninova
     def get_course_lesson_files(
         self,
         course: str | int,
@@ -649,15 +651,18 @@ class NinovaCourseToolsMixin:
         return match.group(1), match.group(2)
 
     def _resolve_course(self, course: str | int) -> dict[str, Any]:
-        """Find one course by URL, code, CRN or name.
+        """Find one course by URL, code, CRN, Ninova class id or name.
 
         Order: course URL; code ignoring spacing and case; the same branch and
         number where only one side has a letter suffix (``ING 201A`` for
-        ``ING 201``); CRN; full name; words of the name (accents, case and
-        Roman or Arabic numerals ignored); substring of code, name or section
-        label. The first step with a candidate decides. Two candidates are an
-        error listing both, never a choice, and any step after the exact code
-        or full name is reported in ``matched_by``.
+        ``ING 201``); CRN or Ninova class id; full name; words of the name
+        (accents, case and Roman or Arabic numerals ignored); substring of
+        code, name or section label. The first step with a candidate decides.
+        When Ninova has no candidate, the registered OBS courses are matched
+        the same way (Turkish and English names too); see ``course_resolver``.
+        Two candidates are an error listing both, never a choice, and any step
+        after the exact code or full name is reported in ``matched_by``.
+        Raises ``CourseNotOnNinova`` for a registered course with no Ninova class.
         """
         if isinstance(course, bool) or not isinstance(course, (str, int)):
             raise NinovaError("course must be a course code, name, CRN or URL.")
@@ -668,29 +673,39 @@ class NinovaCourseToolsMixin:
         courses = self.list_courses()["courses"]
         if _names_a_course_url(course):
             return self._course_at_url(course, courses)
+        return resolve_course(course, courses, obs_rows=self._registered_rows_for_course_lookup)
 
-        from .course_matching import EXACT_TIERS, match_courses
+    def _registered_rows_for_course_lookup(self) -> list[dict[str, Any]] | None:
+        """Registered OBS courses for course lookup, or ``None`` when OBS cannot be read.
 
-        tier, found = match_courses(
-            course,
-            courses,
-            codes=lambda item: (item.get("code"), item.get("title")),
-            names=lambda item: (item.get("title"),),
-            crn=_crn_of_course,
-            partial_text=lambda item: (item.get("code"), item.get("title"), item.get("context"), item.get("section")),
-        )
-        if not found:
-            raise NinovaError(f"Course not found: {course}.{_available_courses_hint(courses)}")
-        if len(found) > 1:
-            options = "; ".join(_describe_course(item) for item in found[:8])
-            raise NinovaError(
-                f"Ambiguous course reference: {course}. Matches: {options}. "
-                "Pass the URL of the one you mean."
-            )
-        if tier in EXACT_TIERS:
-            return found[0]
-        # A tolerant match is never silent: the caller sees what was matched and how.
-        return {**found[0], "matched_by": tier, "requested": course}
+        Read only when a Ninova reference matched nothing. OBS is asked only
+        once it is already in use or the Ninova session has logged in, so a
+        lookup never starts a login of its own. Failures are not errors here:
+        the lookup then works from the Ninova list alone.
+        """
+        cache = getattr(self, "_course_cache", None)
+        if cache is not None:
+            cached = cache.get(REGISTERED_ROWS_CACHE_KEY)
+            if cached is not None:
+                return cached
+        obs = getattr(self, "_obs", None)
+        if obs is None:
+            client = getattr(self, "_client", None)
+            if not isinstance(client, NinovaClient) or client.last_login_at is None:
+                return None
+            try:
+                obs = self.obs  # type: ignore[attr-defined]
+            except Exception:
+                return None
+        try:
+            from .app_planning import registered_course_rows
+
+            rows = registered_course_rows(obs)
+        except Exception:
+            return None
+        if cache is not None:
+            cache.set(REGISTERED_ROWS_CACHE_KEY, rows)
+        return rows
 
     def _course_at_url(self, course_url: str, courses: list[dict[str, Any]]) -> dict[str, Any]:
         """The listed course at a course URL, or a bare record for a course that is not listed."""
