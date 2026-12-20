@@ -4,8 +4,7 @@ OBS knows which hours were missed but only counts the hours recorded so far,
 so an allowance taken from it grows during the term. The Ninova grid knows how
 many hours the whole term has. Put together they give the hours still left.
 The physics pool site has its own record and its own rule ("at least 7
-lectures"), which is reported next to the OBS count and never mixed into it:
-the two are kept by different people and can disagree.
+lectures"), which is authoritative for FIZ courses when available.
 
 Pure functions, no I/O.
 """
@@ -16,7 +15,13 @@ import re
 from datetime import date
 from typing import Any
 
-from .attendance_summary import summarize_obs_attendance
+from .attendance_rules import (
+    AttendanceRulesFile,
+    CourseAttendanceRule,
+    course_code,
+    rule_summary,
+)
+from .attendance_summary import effective_max_ratio, summarize_obs_attendance
 
 DEFAULT_MAX_ABSENCE_RATIO = 0.30
 RISK_ORDER = {"critical": 0, "warning": 1, "ok": 2, "unknown": 3}
@@ -24,7 +29,11 @@ _MINIMUM_RE = re.compile(r"(?:at least|en az)\s+(\d{1,2})\b", re.IGNORECASE)
 
 
 def term_hours(grid: dict[str, Any] | None) -> tuple[int | None, int | None]:
-    """``(hours in the term, hours on a usual class day)`` from the Ninova grid."""
+    """``(hours in the term, hours on a usual class day)`` from the Ninova grid.
+
+    Every scheduled session counts, future ones included: the limit is a share
+    of the whole term, not of the part already taught.
+    """
     if not isinstance(grid, dict):
         return None, None
     sizes: list[int] = []
@@ -50,10 +59,23 @@ def hours_risk(left: int | None, day_hours: int | None) -> str:
 
 
 def obs_allowance(
-    payload: dict[str, Any] | None, grid: dict[str, Any] | None, max_absence_ratio: float,
+    payload: dict[str, Any] | None,
+    grid: dict[str, Any] | None,
+    max_absence_ratio: float = DEFAULT_MAX_ABSENCE_RATIO,
+    *,
+    rules: AttendanceRulesFile | None = None,
+    course_rule: CourseAttendanceRule | None = None,
+    ignore_before: date | None = None,
+    course: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The missed and remaining hours of one course by the OBS record."""
-    summary = summarize_obs_attendance(payload, max_absence_ratio=max_absence_ratio)
+    rules = rules or AttendanceRulesFile()
+    rule = course_rule or rules.for_course(course)
+    ratio = effective_max_ratio(rule, rules, max_absence_ratio=max_absence_ratio)
+    summary = summarize_obs_attendance(
+        payload, max_absence_ratio=ratio, course=course, rules=rules, course_rule=rule,
+        ignore_before=ignore_before,
+    )
     if not summary.get("available"):
         return {"status": summary["status"], "message": summary["message"], "risk": "unknown"}
     total, day_hours = term_hours(grid)
@@ -65,9 +87,26 @@ def obs_allowance(
         # Without the grid only the hours recorded so far are known, and the
         # allowance is lower than it will be at the end of the term.
         total, basis = recorded, "recorded_so_far"
-    # A small margin: 0.30 * 10 is 2.9999... in floating point.
-    allowed = int(total * max_absence_ratio + 1e-9)
-    left = allowed - absent
+    limit_kind = "ratio"
+    raw_left: int | None
+    if rule.max_absent_hours is not None:
+        limit_kind, allowed = "max_absent_hours", rule.max_absent_hours
+        raw_left = allowed - absent
+    elif rule.min_attended_sessions is not None:
+        # A minimum of attended sessions cannot be turned into hours from OBS
+        # alone (future sessions are not in the record), so no number is
+        # claimed; the physics pool record answers this when it is available.
+        limit_kind, allowed, raw_left = "min_attended_sessions", None, None
+    else:
+        # A small margin: 0.30 * 10 is 2.9999... in floating point.
+        allowed = int(total * ratio + 1e-9)
+        raw_left = allowed - absent
+    left = max(0, raw_left) if raw_left is not None else None
+    if raw_left is None:
+        present = summary.get("present") or 0
+        risk = "ok" if rule.min_attended_sessions is not None and present >= rule.min_attended_sessions else "unknown"
+    else:
+        risk = hours_risk(raw_left, day_hours)
     result: dict[str, Any] = {
         "status": "ok",
         "present_hours": summary.get("present"),
@@ -75,12 +114,24 @@ def obs_allowance(
         "recorded_hours": recorded,
         "term_hours": total,
         "allowance_basis": basis,
+        "limit_kind": limit_kind,
         "allowed_hours": allowed,
+        # Never negative: hours past the limit are reported separately.
         "remaining_hours": left,
         "hours_per_class_day": day_hours,
-        "remaining_class_days": max(0, left) // day_hours if day_hours else None,
-        "risk": hours_risk(left, day_hours),
+        "remaining_class_days": (left // day_hours) if day_hours and left is not None else None,
+        "risk": risk,
+        "over_limit": raw_left is not None and raw_left < 0,
     }
+    if raw_left is not None and raw_left < 0:
+        result["hours_over_limit"] = -raw_left
+    if rule.min_attended_sessions is not None:
+        result["min_attended_sessions"] = rule.min_attended_sessions
+    if summary.get("ignore_before"):
+        result["ignore_before"] = summary["ignore_before"]
+        result["ignored_add_drop_absences"] = summary["marks"].get("ignored_absent_marks", 0)
+    if summary.get("sessions"):
+        result["sessions"] = summary["sessions"]
     return result
 
 
@@ -101,6 +152,7 @@ def physics_allowance(course: dict[str, Any], rules: list[str], today: date) -> 
         "next_lecture": upcoming[0].get("date") if upcoming else None,
         "minimum_lectures": minimum,
         "risk": "unknown",
+        "sessions": [{"date": item.get("date"), "status": item.get("attendance")} for item in lectures],
     }
     if minimum is None:
         return result
@@ -115,50 +167,119 @@ def physics_allowance(course: dict[str, Any], rules: list[str], today: date) -> 
     return result
 
 
-def describe(name: str, obs: dict[str, Any], physics: dict[str, Any] | None) -> str:
-    """One Turkish sentence per source, ready to be shown."""
+def physics_is_authoritative(course: dict[str, Any], physics: dict[str, Any] | None) -> bool:
+    """The pool record decides for a FIZ course once it holds the rule or any lecture."""
+    if not physics or str(course.get("bransKodu") or "").strip().upper() != "FIZ":
+        return False
+    return physics.get("status") == "ok" and (
+        physics.get("minimum_lectures") is not None or bool(physics.get("sessions"))
+    )
+
+
+def _describe_physics(physics: dict[str, Any]) -> str | None:
+    minimum = physics.get("minimum_lectures")
+    if minimum is None:
+        if "present_lectures" not in physics:
+            return None
+        return f"Fizik havuz: {physics['present_lectures']} derste var, {physics.get('missed_lectures', 0)} devamsızlık."
+    if physics.get("still_needed", 0) == 0:
+        return f"Fizik havuz: en az {minimum} ders şartı sağlandı."
+    return (
+        f"Fizik havuz: {physics['present_lectures']} derste var, en az {minimum} gerekiyor. "
+        f"Sonucu belli olmayan {physics['lectures_without_data_yet']} dersin en az "
+        f"{physics['still_needed']} tanesine katılmış olmak şart."
+    )
+
+
+def describe(
+    name: str, obs: dict[str, Any], physics: dict[str, Any] | None, *, attendance_source: str = "obs",
+) -> str:
+    """One Turkish sentence per source, ready to be shown.
+
+    When the physics pool is the authority only its sentence is shown, so the
+    summary never puts an OBS "0 left" next to a pool "ok".
+    """
+    if attendance_source == "physics_pool" and physics:
+        return f"{name}: " + (_describe_physics(physics) or "Fizik havuz kaydı okundu.")
     parts = []
     if obs["status"] == "ok":
         left, days = obs["remaining_hours"], obs["remaining_class_days"]
-        text = f"{obs['missed_hours']} saat devamsızlık, sınır yaklaşık {obs['allowed_hours']} saat. "
-        if left < 0:
-            text += f"Sınır {-left} saat aşılmış görünüyor."
-        elif days is None:
-            text += f"Kalan hak {left} saat."
-        elif days == 0:
-            text += f"Kalan hak {left} saat, tam bir ders günü bile kaçırılamaz."
+        if obs.get("limit_kind") == "min_attended_sessions":
+            text = (
+                f"{obs['missed_hours']} saat devamsızlık; kural en az {obs['min_attended_sessions']} "
+                "derse katılmak, kalan hak OBS'ten hesaplanamıyor."
+            )
         else:
-            text += f"Kalan hak {left} saat, yaklaşık {days} ders günü."
-        if obs["allowance_basis"] == "recorded_so_far":
-            text += " Dönem toplamı okunamadı, hak yalnızca işlenen saatlere göre hesaplandı."
+            text = f"{obs['missed_hours']} saat devamsızlık, sınır yaklaşık {obs['allowed_hours']} saat. "
+            if obs.get("over_limit"):
+                text += f"Sınır {obs['hours_over_limit']} saat aşılmış görünüyor."
+            elif days is None:
+                text += f"Kalan hak {left} saat."
+            elif days == 0:
+                text += f"Kalan hak {left} saat, tam bir ders günü bile kaçırılamaz."
+            else:
+                text += f"Kalan hak {left} saat, yaklaşık {days} ders günü."
+            if obs["allowance_basis"] == "recorded_so_far":
+                text += " Dönem toplamı okunamadı, hak yalnızca işlenen saatlere göre hesaplandı."
         parts.append(text)
     else:
         parts.append(obs["message"])
-    if physics and physics.get("minimum_lectures") is not None:
-        if physics["still_needed"] == 0:
-            parts.append(f"Fizik havuz: en az {physics['minimum_lectures']} ders şartı sağlandı.")
-        else:
-            parts.append(
-                f"Fizik havuz: {physics['present_lectures']} derste var, en az {physics['minimum_lectures']} gerekiyor. "
-                f"Sonucu belli olmayan {physics['lectures_without_data_yet']} dersin en az "
-                f"{physics['still_needed']} tanesine katılmış olmak şart."
-            )
+    if physics:
+        physics_text = _describe_physics(physics)
+        if physics_text and physics.get("minimum_lectures") is not None:
+            parts.append(physics_text)
     return f"{name}: " + " ".join(parts)
 
 
-def course_entry(
-    course: dict[str, Any], payload: dict[str, Any] | None, grid: dict[str, Any] | None,
-    physics: dict[str, Any] | None, *, max_absence_ratio: float,
-) -> dict[str, Any]:
-    obs = obs_allowance(payload, grid, max_absence_ratio)
-    risks = [obs["risk"]] + ([physics["risk"]] if physics else [])
+def internship_entry(course: dict[str, Any]) -> dict[str, Any]:
+    """An internship course has no class attendance: listed, never warned about."""
     name = str(course.get("dersAdiTR") or course.get("dersAdiEN") or "").strip()
-    code = " ".join(str(course.get(key) or "").strip() for key in ("bransKodu", "dersKodu")).strip()
+    code = course_code(course) or None
+    return {
+        "course": name or code,
+        "code": code,
+        "crn": course.get("crn"),
+        "skipped": "internship",
+        "risk": "unknown",
+        "summary": f"{name or code}: staj dersi, devam takibi yok.",
+    }
+
+
+def course_entry(
+    course: dict[str, Any],
+    payload: dict[str, Any] | None,
+    grid: dict[str, Any] | None,
+    physics: dict[str, Any] | None,
+    *,
+    max_absence_ratio: float = DEFAULT_MAX_ABSENCE_RATIO,
+    rules: AttendanceRulesFile | None = None,
+    course_rule: CourseAttendanceRule | None = None,
+    ignore_before: date | None = None,
+) -> dict[str, Any]:
+    rules = rules or AttendanceRulesFile()
+    rule = course_rule or rules.for_course(course)
+    obs = obs_allowance(
+        payload, grid, max_absence_ratio, rules=rules, course_rule=rule, ignore_before=ignore_before, course=course,
+    )
+    name = str(course.get("dersAdiTR") or course.get("dersAdiEN") or "").strip()
+    code = course_code(course)
+    if physics_is_authoritative(course, physics):
+        assert physics is not None
+        source, risk = "physics_pool", physics["risk"]
+        remaining = physics.get("can_still_miss")
+    else:
+        # Without an authoritative pool record the stricter source decides.
+        source = "obs"
+        risks = [obs["risk"]] + ([physics["risk"]] if physics and physics.get("risk") else [])
+        risk = min(risks, key=RISK_ORDER.__getitem__)
+        remaining = obs.get("remaining_hours")
     entry: dict[str, Any] = {
         "course": name or code, "code": code or None, "crn": course.get("crn"),
-        # The stricter source decides.
-        "risk": min(risks, key=RISK_ORDER.__getitem__),
-        "summary": describe(name or code, obs, physics),
+        "attendance_source": source,
+        "risk": risk,
+        "remaining_absences": remaining,
+        "summary": describe(name or code, obs, physics, attendance_source=source),
+        "rule": rule_summary(rule, rules, max_absence_ratio=max_absence_ratio),
         "obs": obs,
     }
     if physics:

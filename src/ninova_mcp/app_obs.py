@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +21,15 @@ from .output_shape import (
     term_reference,
 )
 from .parsing import normalize_lookup_text
-from .attendance_summary import summarize_obs_attendance
+from .parsing_common import TURKIYE_TZ
+from .attendance_rules import (
+    AddDropEnd,
+    has_dated_sessions,
+    is_internship_course,
+    load_attendance_rules,
+    rules_path,
+)
+from .attendance_summary import course_reference, summarize_obs_attendance
 from .tool_params import publish_include_raw
 
 # The fields that identify a registered course; the rest of the row is OBS bookkeeping.
@@ -207,11 +216,27 @@ class ObsRecordToolsMixin:
             "error": error,
         }
         if include_summary:
-            result["summary"] = summarize_obs_attendance(
-                attendance,
-                max_absence_ratio=max_absence_ratio,
-                course=resolved_class,
-            )
+            payload = attendance if isinstance(attendance, dict) else None
+            if is_internship_course(resolved_class, attendance_payload=payload):
+                # Internship courses have no class attendance: no limit, no warning.
+                result["summary"] = {
+                    "available": False,
+                    "status": "skipped",
+                    "skipped": "internship",
+                    "message": "Staj dersi; sınıf devamı takip edilmez.",
+                    "course": course_reference(resolved_class),
+                }
+            else:
+                state_dir = getattr(self, "state_dir", None)
+                add_drop = AddDropEnd(getattr(self, "obs_public", None), datetime.now(tz=TURKIYE_TZ).date())
+                result["summary"] = summarize_obs_attendance(
+                    attendance,
+                    max_absence_ratio=max_absence_ratio,
+                    course=resolved_class,
+                    rules=load_attendance_rules(state_dir),
+                    ignore_before=add_drop.get() if has_dated_sessions(payload) else None,
+                )
+                result["summary"]["attendance_rules_path"] = str(rules_path(state_dir))
         if not include_raw:
             result[RAW_AVAILABLE_KEY] = RAW_UNREDUCED
         return result

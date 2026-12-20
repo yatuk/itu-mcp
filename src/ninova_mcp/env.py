@@ -111,6 +111,7 @@ AUTO_ENV_BLOCKED_KEYS: frozenset[str] = frozenset(
         "NINOVA_STATE_DIR",
         # Which other file is read.
         "NINOVA_ENV_FILE",
+        "NINOVA_ATTENDANCE_RULES",
         # Account writes.
         "NINOVA_OBS_REGISTRATION_WRITES",
         # Signing in to a licensed third-party platform with the library account.

@@ -1,0 +1,18 @@
+{
+  "default_max_absence_ratio": 0.3,
+  "ignore_before": "2026-10-13",
+  "courses": {
+    "FIZ 102E": {
+      "min_attended_sessions": 7
+    },
+    "ING 201A": {
+      "max_absent_hours": 12
+    },
+    "MAT 201E": {
+      "max_absence_ratio": 0.25
+    },
+    "EHB 222E": {
+      "ignore_weeks": [1, 2]
+    }
+  }
+}
