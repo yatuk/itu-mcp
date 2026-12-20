@@ -588,10 +588,11 @@ class ExamScheduleExportTests(unittest.TestCase):
         self.assertNotIn("RRULE", first)
         second = events["Final: TST 202E Işık, Ses; Görüntü"]
         self.assertEqual(second["DTSTART;TZID=Europe/Istanbul"], "20270112T133000")
-        self.assertFalse([key for key in second if key.startswith("DTEND")])
+        self.assertEqual(second["DTEND;TZID=Europe/Istanbul"], "20270112T153000")
+        self.assertIn("süre bilinmiyor", second["DESCRIPTION"])
         self.assertEqual(second["LOCATION"], "BBB")
         self.assertEqual(result["end_time_unknown"], ["TST 202E (10002)"])
-        self.assertIn("uydurulmadı", result["note"])
+        self.assertIn("varsayılan süre", result["note"])
 
     def test_unknown_date_or_time_is_skipped(self) -> None:
         app, _, _ = make_app()

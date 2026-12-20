@@ -38,12 +38,14 @@ class MailToolsMixin:
         unread_only: bool = False,
         since_days: int = 14,
         limit: int = 20,
+        sort: str = "date",
     ) -> dict[str, Any]:
         """List recent inbox headers without marking messages as read."""
         return self.mail.list_inbox(
             unread_only=unread_only,
             since_days=since_days,
             limit=limit,
+            sort=sort,
         )
 
     def mail_list_sent(self, since_days: int = 14, limit: int = 20) -> dict[str, Any]:

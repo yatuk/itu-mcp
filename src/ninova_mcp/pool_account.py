@@ -26,8 +26,10 @@ from .cache import TtlCache, parse_ttl_seconds
 from .client import DEFAULT_HEADERS, DEFAULT_TIMEOUT, NinovaAuthError, NinovaError
 from .http_security import request_with_safe_redirects, require_https_host
 from .parsing_common import clean_text, make_soup
+from .text_extract import MAX_EXTRACT_BYTES, extract_text_from_bytes
 
 PHYSICS_HOST = "fizikhavuz.itu.edu.tr"
+SYLLABUS_PDF_URL = f"https://{PHYSICS_HOST}/docs/syllabus/{{code}}.pdf"
 STUDENT_URL = f"https://{PHYSICS_HOST}/student/"
 LOGIN_URL = f"{STUDENT_URL}login.php"
 # section name -> page of the student area
@@ -38,6 +40,7 @@ SECTIONS: dict[str, str] = {
     "resources": "exam_archive.php",
     "objections": "report.php",
 }
+STUDENT_SECTIONS = frozenset({*SECTIONS, "syllabus"})
 _STUDENT_NUMBER_RE = re.compile(r"^\d{9}$")
 _COURSE_RE = re.compile(r"\b(FIZ)\s*(\d{3}[A-Z]{0,2})\b")
 _CRN_RE = re.compile(r"\((?:[^():]*:)\s*(\d{4,6})\)")
@@ -328,12 +331,56 @@ class PhysicsPoolClient:
             raise PoolAccountError(f"Could not read the physics pool page for {section}; the site may have changed.")
         return soup
 
+    def _syllabus_pdf_text(self, url: str) -> tuple[str | None, str]:
+        """Return extracted syllabus text, or None when the PDF has no extractable text."""
+        _validate_url(url)
+        try:
+            response = self._request("GET", url)
+        except PoolAccountError:
+            return None, url
+        if response.status_code >= 400:
+            return None, url
+        data = response.content[:MAX_EXTRACT_BYTES]
+        extracted = extract_text_from_bytes(data, extension=".pdf", max_chars=50_000)
+        text = (extracted.get("text") or "").strip()
+        return (text or None), response.url
+
+    def _syllabus(self) -> dict[str, Any]:
+        soup = self._page("attendance")
+        rules = parse_attendance_rules(soup)
+        courses = parse_attendance(soup)
+        codes = list(dict.fromkeys(row["course"] for row in courses if row.get("course")))
+        chunks: list[str] = []
+        if rules:
+            chunks.append("Course rules:\n" + "\n".join(f"- {rule}" for rule in rules))
+        pdf_links: list[str] = []
+        for code in codes:
+            compact = str(code).replace(" ", "")
+            url = SYLLABUS_PDF_URL.format(code=compact)
+            pdf_links.append(url)
+            text, final_url = self._syllabus_pdf_text(url)
+            if text:
+                chunks.append(f"Syllabus ({code}):\n{text}")
+            else:
+                chunks.append(
+                    f"Syllabus ({code}): could not extract text from the PDF syllabus; "
+                    f"download: {final_url}"
+                )
+        return {
+            "rules": rules,
+            "courses": codes,
+            "syllabus_pdf_urls": pdf_links,
+            "text": "\n\n".join(chunks).strip() or None,
+        }
+
     def get(self, section: str) -> dict[str, Any]:
-        if section not in SECTIONS:
-            raise PoolAccountError(f"section must be one of: {', '.join(SECTIONS)}.")
+        if section not in STUDENT_SECTIONS:
+            raise PoolAccountError(f"section must be one of: {', '.join(sorted(STUDENT_SECTIONS))}.")
         cached = self._cache.get(section)
         if cached is not None:
             return cached
+        if section == "syllabus":
+            return self._cache.set(section, self._syllabus())
         soup = self._page(section)
         if section == "exam_hall":
             result: dict[str, Any] = {"exams": parse_exam_hall(soup)}
