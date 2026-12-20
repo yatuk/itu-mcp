@@ -12,6 +12,7 @@ from typing import Any
 
 from .archive_tools import ARCHIVE_DATASET_TOOLS
 from .calendar_export import CALENDAR_EXPORT_TOOLS
+from .grades_overview import GRADES_OVERVIEW_TOOLS
 from .hocametre import HOCAMETRE_TOOLS
 from .moodle_tools import MOODLE_TOOLS
 from .seat_watch import SEAT_WATCH_STATEFUL_TOOL_NAMES, SEAT_WATCH_TOOLS
@@ -23,6 +24,7 @@ TOOLS.extend(SEAT_WATCH_TOOLS)
 TOOLS.extend(CALENDAR_EXPORT_TOOLS)
 TOOLS.extend(MOODLE_TOOLS)
 TOOLS.extend(HOCAMETRE_TOOLS)
+TOOLS.extend(GRADES_OVERVIEW_TOOLS)
 LOCAL_TOOL_NAMES: list[str] = [tool["name"] for tool in TOOLS]
 MAIL_TOOL_NAMES = {
     "mail_status",

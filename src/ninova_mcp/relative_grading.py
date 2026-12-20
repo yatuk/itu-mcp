@@ -292,3 +292,81 @@ def estimate_relative_grade(
         )
 
     return result
+
+
+# Letters of the "final score needed" table, lowest first.
+NEEDED_TABLE_LETTERS: tuple[str, ...] = ("DD", "DC", "CC", "CB", "BB", "BA", "AA")
+
+
+def total_needed_method1(letter: str, mean: float, std: float) -> float:
+    """Lowest course total whose T-score reaches the letter's Table 1 cut-off.
+
+    The inverse of ``t_score``: T = 10·(x−x̄)/STD + 50 ≥ cut-off gives
+    x ≥ x̄ + (cut-off − 50)·STD/10. The cut-offs are the example Table 1 row
+    chosen by ``pick_class_level`` for the class mean.
+    """
+    threshold = pick_class_level(mean)["thresholds"][letter]
+    return round(mean + (threshold - 50.0) * std / 10.0, 2)
+
+
+def total_needed_method2(letter: str, mean: float, std: float) -> float:
+    """Lowest course total of the letter under Table 2: x̄ + coefficient·STD."""
+    return round(mean + TABLE_2_COEFFICIENTS[letter] * std, 2)
+
+
+def _needed_entry(total: float, points: float, open_weight: float, weight_total: float) -> dict[str, Any]:
+    """The score needed on every open assessment for a course total of ``total``."""
+    needed = (total * weight_total / 100.0 - points) / open_weight * 100.0
+    if needed <= 0:
+        status = "already_secured"
+    elif needed > 100:
+        status = "not_reachable"
+    else:
+        status = "reachable"
+    return {"total_needed": total, "score_needed": round(max(needed, 0.0), 2), "status": status}
+
+
+def final_needed_table(
+    *,
+    points_so_far: float,
+    open_weight: float,
+    weight_total: float,
+    class_mean: float,
+    class_std_dev: float,
+) -> dict[str, Any]:
+    """Score needed on the open assessments for each letter, by both methods.
+
+    ``points_so_far`` is Σ weight·score/100 of the graded assessments and
+    ``open_weight`` the weight not graded yet (the final and anything else
+    still open), both in the units of ``weight_total`` (normally 100). The
+    course total is (points + open_weight·x/100)·100/weight_total, and the
+    needed x is solved from the lower bound of each letter in
+    ``total_needed_method1`` and ``total_needed_method2``. The same x is
+    assumed on every open assessment.
+    """
+    for label, value in (("points_so_far", points_so_far), ("open_weight", open_weight),
+                         ("weight_total", weight_total), ("class_mean", class_mean),
+                         ("class_std_dev", class_std_dev)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            raise ValueError(f"{label} must be a finite number; got {value!r}.")
+    if open_weight <= 0:
+        raise ValueError("Nothing is left to grade (open_weight is 0); the course total is already fixed.")
+    if weight_total <= 0:
+        raise ValueError("weight_total must be positive.")
+    if class_std_dev <= 0:
+        raise ValueError("The class standard deviation must be positive to place letter boundaries.")
+    rows = []
+    for letter in NEEDED_TABLE_LETTERS:
+        rows.append({
+            "letter": letter,
+            "method_1": _needed_entry(
+                total_needed_method1(letter, class_mean, class_std_dev), points_so_far, open_weight, weight_total,
+            ),
+            "method_2": _needed_entry(
+                total_needed_method2(letter, class_mean, class_std_dev), points_so_far, open_weight, weight_total,
+            ),
+        })
+    return {
+        "class_level_method_1": pick_class_level(class_mean)["label"],
+        "rows": rows,
+    }

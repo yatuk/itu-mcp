@@ -15,6 +15,7 @@ from .app_core import SessionToolsMixin
 from .app_export import TableExportToolsMixin
 from .app_files import PageFileToolsMixin
 from .app_gpa_simulation import GpaSimulationToolsMixin
+from .grades_overview import GradesOverviewToolsMixin
 from .hocametre import HocametreToolsMixin
 from .app_library import LibraryToolsMixin
 from .app_mail import MailToolsMixin
@@ -52,6 +53,7 @@ class NinovaMcpApp(
     LibraryToolsMixin,
     MoodleToolsMixin,
     OverviewToolsMixin,
+    GradesOverviewToolsMixin,
     HocametreToolsMixin,
     ArchiveHistoryToolsMixin,
     GpaSimulationToolsMixin,

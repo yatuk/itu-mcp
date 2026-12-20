@@ -178,20 +178,109 @@ class PlanningToolsMixin:
 
     def estimate_relative_grade(
         self,
-        class_scores: list[float],
-        my_score: float,
+        class_scores: list[float] | None = None,
+        my_score: float | None = None,
         my_score_included: bool | None = None,
+        course: str | None = None,
+        class_mean: float | None = None,
+        class_std_dev: float | None = None,
     ) -> dict[str, Any]:
         """Estimate a likely letter grade under İTÜ's relative-grading rules.
 
-        Pure local computation — no OBS/network call. Uses both official
-        methods from İTÜ's bağıl değerlendirme yönetmeliği: Method 1 (T-score
-        against the example class-level table) and Method 2 (mean ± standard
-        deviation multiples). This is an estimate, not the official grade.
+        With ``class_scores`` and ``my_score`` this is a pure local computation:
+        both official methods of İTÜ's bağıl değerlendirme yönetmeliği, Method 1
+        (T-score against the example class-level table) and Method 2 (mean ±
+        standard deviation multiples). With only ``course`` the weights, current
+        scores and class statistics are read by ``get_grades_overview`` and the
+        result is the score needed on the open assessments for each letter.
+        This is an estimate, not the official grade.
         """
         from .relative_grading import estimate_relative_grade
 
-        return estimate_relative_grade(class_scores=class_scores, my_score=my_score, my_score_included=my_score_included)
+        if class_scores is not None or my_score is not None:
+            if class_scores is None or my_score is None:
+                raise ValueError("Pass both class_scores and my_score, or only course.")
+            if course is not None or class_mean is not None or class_std_dev is not None:
+                raise ValueError("course, class_mean and class_std_dev are for the course mode; omit class_scores.")
+            return estimate_relative_grade(
+                class_scores=class_scores, my_score=my_score, my_score_included=my_score_included,
+            )
+        if not course:
+            raise ValueError("Pass class_scores and my_score, or a course to read its grades.")
+        if my_score_included is not None:
+            raise ValueError("my_score_included is only for class_scores.")
+        return self._final_needed_for_course(course, class_mean, class_std_dev)
+
+    def _final_needed_for_course(
+        self, course: str, class_mean: float | None, class_std_dev: float | None,
+    ) -> dict[str, Any]:
+        from .grades_overview import class_total_statistics
+        from .relative_grading import MIN_CLASS_SIZE, final_needed_table
+
+        overview = self.get_grades_overview(course=course)  # type: ignore[attr-defined]
+        if len(overview["courses"]) != 1:
+            raise ValueError(f"{course!r} matched {len(overview['courses'])} courses; name one course.")
+        entry = overview["courses"][0]
+        components, totals = entry["components"], entry["summary"]
+        result: dict[str, Any] = {
+            "mode": "course",
+            "course": {key: entry[key] for key in ("code", "name", "crn")},
+            "weights_source": entry["weights_source"],
+            "components": [
+                {key: component[key] for key in ("title", "weight", "status", "score", "class_mean", "std_dev")}
+                for component in components
+            ],
+            "summary": totals,
+            "open_components": [c["title"] for c in components if c["status"] != "graded"],
+            "errors": entry["errors"] + overview["errors"],
+            "untrusted_external_content": True,
+        }
+        if (class_mean is None) != (class_std_dev is None):
+            raise ValueError("Pass class_mean and class_std_dev together.")
+        if class_mean is not None:
+            stats: dict[str, Any] | None = {
+                "class_mean": float(class_mean), "class_std_dev": float(class_std_dev or 0),
+                "source": "arguments",
+            }
+        else:
+            stats = class_total_statistics(components)
+            if stats:
+                stats["source"] = "estimated_from_components"
+        result["class_statistics"] = stats
+
+        reason = None
+        if not components:
+            reason = ("no_weights", "Neither the course information page nor the graded items give weights.")
+        elif totals["open_weight"] <= 0:
+            reason = ("nothing_open", "Every weighted component is graded; the total no longer depends on a final.")
+        elif stats is None:
+            reason = (
+                "no_class_statistics",
+                "No graded component has a class mean and standard deviation; pass class_mean and class_std_dev "
+                "for the course total.",
+            )
+        elif stats["class_std_dev"] <= 0:
+            reason = ("zero_std_dev", "The class standard deviation is 0, so letter boundaries cannot be placed.")
+        if reason:
+            result.update(estimate_available=False, no_estimate_reason=reason[0], no_estimate_message=reason[1])
+            return result
+        assert stats is not None
+        table = final_needed_table(
+            points_so_far=totals["points_so_far"], open_weight=totals["open_weight"],
+            weight_total=totals["weight_total"], class_mean=stats["class_mean"],
+            class_std_dev=stats["class_std_dev"],
+        )
+        result.update(estimate_available=True, final_needed=table["rows"],
+                      class_level_method_1=table["class_level_method_1"])
+        result["note"] = (
+            "score_needed is the score out of 100 needed on every open component (the final and anything "
+            "else not graded) to reach the letter's lower bound. Method 1 uses the example T-score table "
+            "of the regulation (Tablo 1), Method 2 uses class mean + coefficient × standard deviation "
+            "(Tablo 2). The instructor sets the real cut-offs, the class statistics may be estimates "
+            f"(see class_statistics), and a class under {MIN_CLASS_SIZE} students is graded directly by "
+            "the instructor. A planning estimate, not the official grade."
+        )
+        return result
 
     def _obs_login_available(self) -> bool:
         """Whether an OBS read can be tried without starting a doomed login."""
