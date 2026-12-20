@@ -590,6 +590,17 @@ the published tool set.
 - `get_attendance_overview`: missed and remaining hours per course. The limit is
   `max_absence_ratio` (30% by default) of the whole term, whose length comes from the Ninova
   grid. FIZ courses also show the pool site's own record and its minimum number of lectures.
+- `get_grades_overview(course)`: every grade of the current term's courses (or one course) in
+  one table. Ninova grade pages, OBS in-term grades and, for FIZ courses, the physics pool exam
+  results and quizzes are joined; each row names its `source` and carries weight, class mean,
+  standard deviation, rank and z-score only when the source prints them. `components` takes
+  the assessment criteria and weights from the evaluation table of the Ninova course
+  information page, so items without a grade yet appear with `status: "not_graded_yet"`;
+  without that table only graded items with a weight are components (`weights_source`). A
+  Ninova row with no score and no matching assignment has `upcoming_assessment: true`.
+  Physics II counts the best 7 of 8 pool quizzes (`BEST_QUIZ_COUNTS` in `grades_overview.py`,
+  one entry per course). The pool site publishes no class statistics for exams, so none are
+  shown for them.
 
 ### Portal and derived planning tools
 
@@ -630,7 +641,13 @@ the published tool set.
   are counted or when every score is equal: the result has `estimate_available: false`,
   `no_estimate_reason` (`class_too_small` or `zero_std_dev`) and still carries the mean
   and standard deviation. `my_score` is added to the list unless the same value is
-  already in it; `my_score_included` in the result says which case applied
+  already in it; `my_score_included` in the result says which case applied.
+  Course mode, `estimate_relative_grade(course, class_mean?, class_std_dev?)`: weights,
+  current scores and class statistics come from `get_grades_overview`, and `final_needed`
+  lists for DD, DC, CC, CB, BB, BA and AA the score needed on every open assessment under
+  both methods (`reachable`, `already_secured` or `not_reachable`). Only per-assessment
+  statistics are published, so the class mean and deviation of the total are estimated
+  from the graded components unless given; `class_statistics.source` says which
 - `check_course_conflicts` — scans one or more department codes
 - `get_personal_exam_calendar` — authenticated student's official final calendar
 

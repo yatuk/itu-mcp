@@ -127,6 +127,7 @@ TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
             "obs_calculate_gpa",
             "calculate_target_gpa",
             "estimate_relative_grade",
+            "get_grades_overview",
             "check_course_conflicts",
             "list_degree_faculties",
             "list_degree_programs",

@@ -160,7 +160,13 @@ PLANNING_TOOLS: list[dict[str, Any]] = [
             "the list unless the same value is already in it (reported as my_score_included). "
             "class_scores must be every student's raw 0-100 score who counts toward the "
             "relative-grading average (VF students are excluded from that average per the "
-            "regulation and must not be included here)."
+            "regulation and must not be included here). Course mode: pass only course and the "
+            "weights, current scores and class statistics are read like get_grades_overview; the "
+            "result's final_needed gives, for DD, DC, CC, CB, BB, BA and AA, the score needed on "
+            "every open assessment (the final and anything else not graded) under both methods, "
+            "with status reachable, already_secured or not_reachable. The class mean and standard "
+            "deviation of the total are estimated from the graded components unless class_mean "
+            "and class_std_dev are given; class_statistics says which."
         ),
         "inputSchema": {
             "type": "object",
@@ -187,8 +193,24 @@ PLANNING_TOOLS: list[dict[str, Any]] = [
                         "has the same score; omitted: counted as included when the value is in the list."
                     ),
                 },
+                "course": {
+                    "type": "string",
+                    "description": (
+                        "Course code, name or CRN for course mode; omit class_scores and my_score then."
+                    ),
+                },
+                "class_mean": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100,
+                    "description": "Course mode: class mean of the course total, if known (with class_std_dev).",
+                },
+                "class_std_dev": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Course mode: standard deviation of the course total, if known (with class_mean).",
+                },
             },
-            "required": ["class_scores", "my_score"],
             "additionalProperties": False,
         },
     },
