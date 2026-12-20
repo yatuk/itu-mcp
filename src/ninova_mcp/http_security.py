@@ -14,6 +14,7 @@ uses, and the helper below sends exactly that prepared string.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Any
@@ -26,6 +27,10 @@ from urllib3.util import parse_url
 REDIRECT_STATUS_CODES = frozenset({301, 302, 303, 307, 308})
 DEFAULT_MAX_REDIRECTS = 10
 _BODY_KEYS = ("data", "files", "json")
+# Gateway answers that usually clear up on their own a moment later.
+TRANSIENT_STATUS_CODES = frozenset({502, 503, 504})
+# Waits before the second and third try of a GET; see retry_transient_get.
+RETRY_DELAYS_SECONDS = (1.0, 3.0)
 
 
 class UnsafeUrlError(requests.exceptions.InvalidURL):
@@ -287,3 +292,45 @@ def request_with_safe_redirects(
             )
 
     raise RedirectChainError(f"Exceeded {max_redirects} redirects for {url}", chain)
+
+
+def _sleep(seconds: float) -> None:
+    """Indirection so tests can patch the wait away."""
+    time.sleep(seconds)
+
+
+def _is_transient_error(exc: Exception) -> bool:
+    if isinstance(exc, requests.exceptions.SSLError):
+        # A certificate problem does not go away by asking again.
+        return False
+    return isinstance(exc, (requests.ConnectionError, requests.Timeout))
+
+
+def retry_transient_get(
+    send: Callable[[], requests.Response],
+    method: str,
+    *,
+    delays: tuple[float, ...] = RETRY_DELAYS_SECONDS,
+) -> requests.Response:
+    """Call ``send`` and try a GET again after a network error or a 502/503/504.
+
+    Connection errors (DNS failures included), timeouts and gateway errors
+    are tried ``len(delays)`` more times, waiting ``delays[i]`` seconds before
+    each try. Any other method is sent exactly once: a POST or PUT may already
+    have changed something, or may carry a password. The last error or
+    gateway answer is passed on unchanged.
+    """
+    if method.upper() != "GET":
+        return send()
+    for delay in (*delays, None):
+        try:
+            response = send()
+        except requests.RequestException as exc:
+            if delay is None or not _is_transient_error(exc):
+                raise
+        else:
+            if delay is None or response.status_code not in TRANSIENT_STATUS_CODES:
+                return response
+            response.close()
+        _sleep(delay)
+    raise AssertionError("unreachable")  # pragma: no cover

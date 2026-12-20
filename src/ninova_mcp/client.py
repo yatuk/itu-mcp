@@ -19,6 +19,7 @@ from .http_security import (
     RequestTarget,
     request_with_safe_redirects,
     require_https_host,
+    retry_transient_get,
 )
 from .operator_settings import EXTRA_SSO_HOSTS_ENV, extra_sso_hosts
 from .parsing import clean_text, make_soup, normalize_lookup_text, normalize_url
@@ -269,13 +270,15 @@ class NinovaClient:
         ninova_flow = self._ninova_flow_hosts()
         self._throttle()
         response = self._safe_request(
-            "GET", self._entry_login_url(), allowed_hosts=ninova_flow, timeout=DEFAULT_TIMEOUT
+            "GET", self._entry_login_url(), allowed_hosts=ninova_flow, timeout=DEFAULT_TIMEOUT,
+            retry=False,
         )
         html = self._decode_response(response)
         if not self._looks_like_login_page(response, html=html):
             self._throttle()
             dashboard = self._safe_request(
-                "GET", self._dashboard_url(), allowed_hosts=ninova_flow, timeout=DEFAULT_TIMEOUT
+                "GET", self._dashboard_url(), allowed_hosts=ninova_flow, timeout=DEFAULT_TIMEOUT,
+                retry=False,
             )
             dashboard_html = self._decode_response(dashboard)
             if self._looks_like_login_page(dashboard, html=dashboard_html):
@@ -307,6 +310,7 @@ class NinovaClient:
             allowed_hosts=ninova_flow,
             body_hosts={SSO_LOGIN_HOST},
             timeout=DEFAULT_TIMEOUT,
+            retry=False,
         )
         login_html = self._decode_response(login_response)
         if self._looks_like_login_page(login_response, html=login_html):
@@ -329,7 +333,8 @@ class NinovaClient:
 
         self._throttle()
         dashboard = self._safe_request(
-            "GET", self._dashboard_url(), allowed_hosts=ninova_flow, timeout=DEFAULT_TIMEOUT
+            "GET", self._dashboard_url(), allowed_hosts=ninova_flow, timeout=DEFAULT_TIMEOUT,
+            retry=False,
         )
         dashboard_html = self._decode_response(dashboard)
         if self._looks_like_login_page(dashboard, html=dashboard_html):
@@ -514,19 +519,23 @@ class NinovaClient:
         *,
         allowed_hosts: Collection[str] | None = None,
         body_hosts: Collection[str] | None = None,
+        retry: bool = True,
         **kwargs: Any,
     ) -> requests.Response:
         """Request an allowlisted URL and validate each redirect before use.
 
         ``allowed_hosts`` defaults to the internal host set. ``body_hosts``
         limits which hosts may receive a request body (see http_security).
+        A GET that meets a network error or a 502/503/504 is tried again
+        (``retry_transient_get``) unless ``retry`` is false; the sign-in
+        passes false, so a login is never repeated on its own.
         """
         hosts = frozenset(allowed_hosts) if allowed_hosts is not None else self._internal_hosts()
 
         def validate(candidate: str) -> None:
             self._check_host(candidate, hosts)
 
-        def send() -> requests.Response:
+        def send_once() -> requests.Response:
             # self.session is read on each call: a fresh login replaces it.
             return request_with_safe_redirects(
                 self.session,
@@ -537,6 +546,9 @@ class NinovaClient:
                 repeat_limit=REDIRECT_REPEAT_LIMIT,
                 **kwargs,
             )
+
+        def send() -> requests.Response:
+            return retry_transient_get(send_once, method) if retry else send_once()
 
         try:
             return send()

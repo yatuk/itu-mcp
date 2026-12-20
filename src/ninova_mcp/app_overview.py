@@ -8,8 +8,19 @@ from typing import Any
 
 from . import attendance_overview, week_overview
 from .obs_errors import ObsError
-from .parsing import normalize_lookup_text
 from .pool_account import PoolAccountError
+
+
+# Announcement detail pages opened at most per week overview.
+ANNOUNCEMENT_DETAILS = 3
+
+
+def _own_addresses(mail: Any) -> list[str]:
+    """The student's own İTÜ Mail address, so their own test mails are not picked as important."""
+    username = str(getattr(mail, "username", "") or "").strip()
+    if not username:
+        return []
+    return [username if "@" in username else f"{username}@itu.edu.tr"]
 
 
 def _physics_code(course: dict[str, Any]) -> bool:
@@ -23,6 +34,8 @@ class OverviewToolsMixin:
     mail: Any
     physics_pool: Any
     get_course_attendance: Callable[..., dict[str, Any]]
+    get_dashboard_announcements: Callable[..., dict[str, Any]]
+    _merge_announcement_detail: Callable[[dict[str, Any]], dict[str, Any]]
     get_personal_exam_calendar: Callable[..., dict[str, Any]]
     get_upcoming_deadlines: Callable[..., dict[str, Any]]
     list_courses: Callable[..., Any]
@@ -111,7 +124,7 @@ class OverviewToolsMixin:
         try:
             registered = self._registered_now()
         except Exception as exc:
-            registration_error = str(exc)[:300]
+            registration_error = str(exc)[:300] or type(exc).__name__
         loaders: dict[str, Callable[[], list[dict[str, Any]]]] = {
             "ninova": lambda: week_overview.deadline_items(self.get_upcoming_deadlines(days=days)),
             "moodle": lambda: week_overview.moodle_items(self.moodle_get_upcoming_events(days=days, limit=50)),
@@ -123,37 +136,80 @@ class OverviewToolsMixin:
                 self.physics_pool.get("attendance"),
             )
         result = week_overview.build_week(loaders, days=days, now=datetime.now(tz=week_overview.TURKIYE))
+        result["sources"]["obs_registration"] = (
+            {"status": "error", "error": registration_error} if registration_error else {"status": "ok"}
+        )
         # The sources name a course by code, by its English name or not at all alike.
-        names = {
-            normalize_lookup_text(label): str(course.get("dersAdiTR"))
-            for course in registered if course.get("dersAdiTR")
-            for label in (f"{course.get('bransKodu')} {course.get('dersKodu')}", str(course.get("dersAdiEN") or ""))
-            if label
-        }
-        for item in result["items"] + result["next_exams_after_window"]:
-            for label in (item.get("code"), item["course"]):
-                if label and (name := names.get(normalize_lookup_text(str(label)))):
-                    item["course"] = name
-                    break
+        week_overview.name_courses(result["items"] + result["next_exams_after_window"], registered)
+        self._add_announced_exam_info(result, registered)
 
         if include_attendance:
             if registration_error:
                 result["sources"]["attendance"] = {"status": "error", "error": registration_error}
             else:
-                attendance = self._attendance_overview(registered, attendance_overview.DEFAULT_MAX_ABSENCE_RATIO)
-                result["term_week"] = attendance["term_week"]
-                result["attendance_risks"] = [
-                    {key: entry[key] for key in ("course", "code", "risk", "summary")}
-                    for entry in attendance["courses"] if entry["risk"] in {"critical", "warning"}
-                ]
-                result["sources"]["attendance"] = {
-                    "status": "partial" if attendance["errors"] else "ok",
-                    **({"errors": attendance["errors"]} if attendance["errors"] else {}),
-                }
+                self._add_attendance(result, registered)
         if include_mail:
             self._add_mail(result, registered, mail_days)
+        # A source that could not be read is said in words, so a missing quiz
+        # or exam is not taken for "nothing is due".
+        result["warnings"] = week_overview.source_warnings(result["sources"])
+        result["complete"] = not result["warnings"]
         result["untrusted_external_content"] = True
         return result
+
+    def _add_attendance(self, result: dict[str, Any], registered: list[dict[str, Any]]) -> None:
+        try:
+            attendance = self._attendance_overview(registered, attendance_overview.DEFAULT_MAX_ABSENCE_RATIO)
+        except Exception as exc:
+            result["sources"]["attendance"] = {"status": "error", "error": str(exc)[:300] or type(exc).__name__}
+            return
+        result["term_week"] = attendance["term_week"]
+        result["attendance_risks"] = [
+            {key: entry[key] for key in ("course", "code", "risk", "summary")}
+            for entry in attendance["courses"] if entry["risk"] in {"critical", "warning"}
+        ]
+        result["sources"]["attendance"] = {
+            "status": "partial" if attendance["errors"] else "ok",
+            **({"errors": attendance["errors"]} if attendance["errors"] else {}),
+        }
+
+    def _add_announced_exam_info(self, result: dict[str, Any], registered: list[dict[str, Any]]) -> None:
+        """Room and time from Ninova announcements for the exams inside the window.
+
+        Read only when such an exam exists. The detail page of at most
+        ``ANNOUNCEMENT_DETAILS`` announcements of those courses is opened,
+        because the list may shorten the text.
+        """
+        exams = [item for item in result["items"] if item["type"] in {"exam", "final_exam"} and item.get("starts_at")]
+        labels = week_overview.course_labels(registered)
+        codes = {week_overview.code_key(item.get("course_code")) for item in exams}
+        wanted = {code: labels[code] for code in codes if code in labels}
+        if not wanted:
+            return
+        try:
+            listing = self.get_dashboard_announcements(limit=40).get("announcements") or []
+        except Exception as exc:
+            result["sources"]["ninova_announcements"] = {"status": "error", "error": str(exc)[:300] or type(exc).__name__}
+            return
+        relevant = [
+            announcement for announcement in listing
+            if any(week_overview.announcement_matches_course(announcement, names) for names in wanted.values())
+        ]
+        detailed, unread = [], 0
+        for index, announcement in enumerate(relevant):
+            if index < ANNOUNCEMENT_DETAILS and announcement.get("url"):
+                try:
+                    announcement = self._merge_announcement_detail(announcement)
+                except Exception:
+                    unread += 1
+            detailed.append(announcement)
+        changed = week_overview.merge_announced_exams(result["items"], detailed, wanted)
+        if changed:
+            result["items"].sort(key=lambda item: (item["starts_at"] is None, item["starts_at"] or ""))
+        result["sources"]["ninova_announcements"] = {
+            "status": "ok", "course_announcements": len(relevant), "exams_updated": changed,
+            **({"details_not_read": unread} if unread else {}),
+        }
 
     def _add_mail(self, result: dict[str, Any], registered: list[dict[str, Any]], mail_days: int) -> None:
         from . import mail_search
@@ -172,7 +228,9 @@ class OverviewToolsMixin:
         except Exception as exc:
             result["sources"]["mail"] = {"status": "error", "error": str(exc)[:300]}
             return
-        picked = week_overview.important_mail(found["messages"], [name for name in names if name])
+        picked = week_overview.important_mail(
+            found["messages"], [name for name in names if name], _own_addresses(self.mail),
+        )
         result["important_mail"] = picked[:week_overview.MAX_MAIL]
         result["sources"]["mail"] = {
             "status": "ok", "since": since, "scanned": found["returned_count"],

@@ -577,7 +577,16 @@ the published tool set.
 
 - `get_week_overview`: one dated list of Ninova deadlines, Moodle events, OBS finals, physics
   pool exams and quizzes, with attendance risks and important recent mail. Each system is read
-  separately and `sources` names the ones that failed. Local stdio only, because it reads mail.
+  separately and `sources` names the ones that failed; `warnings` says in plain words which items
+  may be missing and `complete` is false then. Items carry the course name (Turkish when the
+  registered courses know it) and `course_code`; quizzes and exams carry `online` and
+  `attendance_required` (null when unknown). For an exam inside the window, a Ninova announcement of
+  the same course that names the exam day can add `announced_place` and `announced_time`, which
+  are then shown in `place` and `starts_at`. Mail from the student's own address is not picked.
+  Local stdio only, because it reads mail.
+- Network: a GET that meets a dropped connection, a DNS failure, a timeout or HTTP 502/503/504
+  is tried twice more (after 1 s and 3 s) on Ninova, OBS and Moodle. POSTs and sign-ins are sent
+  once.
 - `get_attendance_overview`: missed and remaining hours per course. The limit is
   `max_absence_ratio` (30% by default) of the whole term, whose length comes from the Ninova
   grid. FIZ courses also show the pool site's own record and its minimum number of lectures.

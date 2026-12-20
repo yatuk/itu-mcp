@@ -29,7 +29,7 @@ from .client import (
     NinovaError,
     _request_delay_seconds,
 )
-from .http_security import request_with_safe_redirects, require_https_host
+from .http_security import request_with_safe_redirects, require_https_host, retry_transient_get
 from .parsing_common import clean_text, make_soup
 
 MOODLE_HOST = "moodle.itu.edu.tr"
@@ -117,10 +117,12 @@ class MoodleClient:
             time.sleep(remaining)
         self._last_request_at = time.monotonic()
 
-    def _request(self, method: str, url: str, **kwargs: Any) -> requests.Response:
+    def _request(self, method: str, url: str, *, retry: bool = True, **kwargs: Any) -> requests.Response:
+        """Send one request; a GET is tried again after a network error unless ``retry`` is false."""
         self._throttle()
         kwargs.setdefault("timeout", DEFAULT_TIMEOUT)
-        try:
+
+        def send() -> requests.Response:
             return request_with_safe_redirects(
                 self.session,
                 method,
@@ -129,6 +131,9 @@ class MoodleClient:
                 body_hosts={MOODLE_HOST},
                 **kwargs,
             )
+
+        try:
+            return retry_transient_get(send, method) if retry else send()
         except requests.RequestException as exc:
             raise MoodleError(f"Moodle request failed: {exc.__class__.__name__}") from exc
 
@@ -147,7 +152,8 @@ class MoodleClient:
         with self._lock:
             self._sesskey = None
             self.session.cookies.clear()
-            page = self._request("GET", f"{self.base_url}/login/index.php?lang=en")
+            # The sign-in is never repeated on its own.
+            page = self._request("GET", f"{self.base_url}/login/index.php?lang=en", retry=False)
             token = _LOGIN_TOKEN_RE.search(page.text)
             if not token:
                 raise MoodleAuthError("Moodle sign-in form not found; İTÜ may have changed the page.")
@@ -169,7 +175,7 @@ class MoodleClient:
                 raise MoodleAuthError(f"Moodle sign-in failed: {detail}")
             self._sesskey = self._read_sesskey(result.text)
             if not self._sesskey:
-                home = self._request("GET", f"{self.base_url}/my/")
+                home = self._request("GET", f"{self.base_url}/my/", retry=False)
                 self._sesskey = self._read_sesskey(home.text)
             if not self._sesskey:
                 raise MoodleAuthError("Signed in to Moodle but could not read the session key.")
