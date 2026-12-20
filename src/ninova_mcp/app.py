@@ -21,6 +21,7 @@ from .app_library import LibraryToolsMixin
 from .app_mail import MailToolsMixin
 from .app_ninova import NinovaCourseToolsMixin
 from .app_obs import ObsRecordToolsMixin
+from .app_obs_reads import ObsReadToolsMixin
 from .app_overview import OverviewToolsMixin
 from .app_planning import PlanningToolsMixin
 from .app_portal import PortalToolsMixin
@@ -45,6 +46,7 @@ class NinovaMcpApp(
     TrackingToolsMixin,
     PageFileToolsMixin,
     ObsRecordToolsMixin,
+    ObsReadToolsMixin,
     RegistrationToolsMixin,
     PortalToolsMixin,
     PublicCatalogToolsMixin,
