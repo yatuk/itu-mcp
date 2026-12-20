@@ -507,7 +507,7 @@ class GradesOverviewToolsMixin:
     def _grade_courses(self, course: str | None, errors: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Pair OBS classes of the current term with Ninova courses, by CRN or code."""
         from .app_obs import _match_registered
-        from .app_ninova import _crn_of_course
+        from .course_resolver import crn_of_course as _crn_of_course
 
         registered: list[dict[str, Any]] = []
         try:
