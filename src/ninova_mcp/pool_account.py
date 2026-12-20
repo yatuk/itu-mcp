@@ -347,6 +347,22 @@ class PhysicsPoolClient:
         text = (extracted.get("text") or "").strip()
         return (text or None), response.url
 
+    @staticmethod
+    def _syllabus_url(code: str) -> str | None:
+        """The syllabus link the pool site lists for this course (its path holds the term)."""
+        from .pool_client import PoolSiteClient, PoolSiteError
+
+        compact = str(code).replace(" ", "").upper()
+        try:
+            documents = PoolSiteClient().list_documents(compact).get("documents") or []
+        except PoolSiteError:
+            return None
+        for document in documents:
+            url = str(document.get("url") or "")
+            if urlsplit(url).path.upper().endswith(f"/{compact}.PDF") and "/SYLLABUS/" in url.upper():
+                return url
+        return None
+
     def _syllabus(self) -> dict[str, Any]:
         soup = self._page("attendance")
         rules = parse_attendance_rules(soup)
@@ -358,7 +374,7 @@ class PhysicsPoolClient:
         pdf_links: list[str] = []
         for code in codes:
             compact = str(code).replace(" ", "")
-            url = SYLLABUS_PDF_URL.format(code=compact)
+            url = self._syllabus_url(code) or SYLLABUS_PDF_URL.format(code=compact)
             pdf_links.append(url)
             text, final_url = self._syllabus_pdf_text(url)
             if text:

@@ -303,11 +303,11 @@ def _is_teams_notification(from_value: str, subject: str) -> bool:
     if not any(token in sender for token in ("noreply", "no-reply", "no_reply", "microsoft")):
         return False
     subj = f" {str(subject or '').casefold().strip()} "
-    return (
-        subj.endswith(" replied ")
-        or subj.endswith(" posted ")
-        or " replied to " in subj
-    )
+    # English and Turkish notification subjects: "... replied", "... kanalında yanıtladı",
+    # "... gönderdi", "... sizden bahsetti".
+    return any(word in subj for word in (
+        " replied", " posted", " mentioned", " yanıtladı", " gönderdi", " paylaştı", " bahsetti",
+    ))
 
 
 def _teams_preview_text(raw_message: bytes) -> str | None:
@@ -316,7 +316,10 @@ def _teams_preview_text(raw_message: bytes) -> str | None:
     except (TypeError, ValueError):
         return None
     body, _, _ = _message_body(message, max_chars=TEAMS_PREVIEW_CHARS + 4_000)
-    preview = _clean_body_text(body)[:TEAMS_PREVIEW_CHARS]
+    # Teams pads its preheader with zero-width characters; drop them and
+    # fold the remaining whitespace so the message itself comes first.
+    text = re.sub(r"[\u200b-\u200f\u2060\ufeff\u034f\u00ad]", "", _clean_body_text(body))
+    preview = re.sub(r"\s+", " ", text).strip()[:TEAMS_PREVIEW_CHARS]
     return preview or None
 
 

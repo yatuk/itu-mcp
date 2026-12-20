@@ -193,3 +193,49 @@ class ExamDurationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TurkishTeamsSubjectTests(unittest.TestCase):
+    def test_turkish_teams_notifications_are_recognised(self) -> None:
+        from ninova_mcp.mail_client import _is_teams_notification
+
+        sender = "Teams'de Ayşe <no-reply@teams.mail.microsoft>"
+        self.assertTrue(_is_teams_notification(sender, "Ayşe, ING 201A CRN 15618 Friday kanalında yanıtladı"))
+        self.assertTrue(_is_teams_notification(sender, "Ayşe, Genel kanalında gönderdi"))
+        self.assertFalse(_is_teams_notification(sender, "Toplantı daveti"))
+        self.assertFalse(_is_teams_notification("hoca@itu.edu.tr", "Ödev yanıtladı"))
+
+
+class TeamsPaddingTests(unittest.TestCase):
+    def test_zero_width_padding_is_removed(self) -> None:
+        from email.message import EmailMessage
+
+        from ninova_mcp.mail_client import _teams_preview_text
+
+        message = EmailMessage()
+        message.set_content("End the paragraph \u200c \u200c \u200c\u034f \u200c\n\nMerhaba,\n\nAyşe yanıt verdi")
+        self.assertEqual(_teams_preview_text(bytes(message)), "End the paragraph Merhaba, Ayşe yanıt verdi")
+
+
+class SyllabusLinkTests(unittest.TestCase):
+    def test_the_listed_term_link_is_used(self) -> None:
+        from unittest.mock import patch
+
+        from ninova_mcp import pool_client
+        from ninova_mcp.pool_account import PhysicsPoolClient
+
+        listed = {"documents": [
+            {"url": "https://fizikhavuz.itu.edu.tr/docs/syllabus/term-1/FIZ101E.pdf?v=1"},
+            {"url": "https://fizikhavuz.itu.edu.tr/docs/syllabus/term-1/FIZ102E.pdf?v=2"},
+        ]}
+        with patch.object(pool_client.PoolSiteClient, "list_documents", return_value=listed):
+            self.assertEqual(PhysicsPoolClient._syllabus_url("FIZ 102E"),
+                             "https://fizikhavuz.itu.edu.tr/docs/syllabus/term-1/FIZ102E.pdf?v=2")
+
+    def test_no_listed_link_gives_none(self) -> None:
+        from unittest.mock import patch
+
+        from ninova_mcp import pool_client
+        from ninova_mcp.pool_account import PhysicsPoolClient
+
+        with patch.object(pool_client.PoolSiteClient, "list_documents", side_effect=pool_client.PoolSiteError("down")):
+            self.assertIsNone(PhysicsPoolClient._syllabus_url("FIZ 102E"))
