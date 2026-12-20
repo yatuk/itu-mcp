@@ -46,7 +46,6 @@ MAIL_TOOL_NAMES = {
 # Switched off with NINOVA_MAIL_WRITES=0 and never offered by the remote server.
 MAIL_WRITE_TOOL_NAMES = {"mail_save_draft", "mail_send", "mail_update"}
 OBS_REGISTRATION_WRITE_TOOL_NAMES = {"obs_save_registration_draft"}
-<<<<<<< HEAD
 KOVAN_READ_TOOL_NAMES = {
     "kovan_list",
     "kovan_search",
@@ -66,10 +65,8 @@ KOVAN_WRITE_TOOL_NAMES = {
 # Delete, replace or publish files. Kept out of DESTRUCTIVE_TOOL_NAMES so that
 # set keeps naming the Ninova/OBS/mail writes; the registration annotates both.
 KOVAN_DESTRUCTIVE_TOOL_NAMES = {"kovan_upload", "kovan_delete", "kovan_create_share_link"}
-=======
 # Write the student's CalDAV calendar; switched off with NINOVA_CALDAV_WRITES=0.
 CALDAV_WRITE_TOOL_NAMES = {"calendar_caldav_sync", "calendar_caldav_remove_all"}
->>>>>>> worktree-agent-a70ec342b3151dcb7
 REMOTE_EXCLUDED_TOOLS = {
     "download_resource",
     "snapshot_page",
@@ -106,14 +103,11 @@ REMOTE_EXCLUDED_TOOLS = {
     "get_digest",
 }
 REMOTE_EXCLUDED_TOOLS |= MAIL_WRITE_TOOL_NAMES
-<<<<<<< HEAD
 # Kovan uses the student's password over Basic auth and holds personal files:
 # local stdio only, reads included.
 REMOTE_EXCLUDED_TOOLS |= KOVAN_READ_TOOL_NAMES | KOVAN_WRITE_TOOL_NAMES
-=======
 # Sends the CalDAV password and writes the student's calendar; local only.
 REMOTE_EXCLUDED_TOOLS |= CALDAV_WRITE_TOOL_NAMES | {"calendar_caldav_status"}
->>>>>>> worktree-agent-a70ec342b3151dcb7
 REMOTE_TOOL_NAMES: list[str] = [
     name for name in LOCAL_TOOL_NAMES if name not in REMOTE_EXCLUDED_TOOLS
 ]
@@ -142,13 +136,10 @@ STATEFUL_TOOL_NAMES = {
 }
 STATEFUL_TOOL_NAMES |= SEAT_WATCH_STATEFUL_TOOL_NAMES
 STATEFUL_TOOL_NAMES |= MAIL_WRITE_TOOL_NAMES
-<<<<<<< HEAD
 STATEFUL_TOOL_NAMES |= KOVAN_WRITE_TOOL_NAMES
 # Creates a new local file on every call, like download_resource.
 STATEFUL_TOOL_NAMES.add("kovan_download")
-=======
 STATEFUL_TOOL_NAMES |= CALDAV_WRITE_TOOL_NAMES
->>>>>>> worktree-agent-a70ec342b3151dcb7
 # Signs in to a third-party platform and counts against a daily search limit.
 STATEFUL_TOOL_NAMES.add("proquest_search")
 DESTRUCTIVE_TOOL_NAMES = {"submit_assignment", "obs_save_registration_draft", "mail_send", "mail_update"}
