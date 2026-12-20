@@ -120,6 +120,7 @@ only the groups you need. Each tool belongs to exactly one group:
 | `planning` | 9 | GPA, relative grade, conflicts, degree plan, eligibility |
 | `public` | 14 | Public OBS catalog: course search, schedules, prerequisites, exams, calendar, seat watch, calendar export |
 | `campus` | 5 | No login: shuttle, directory, buildings, sports hours, announcements |
+| `itu_sites` | 6 | No login: İTÜ Akademi staff profiles, part-time student jobs (yarizamanli) |
 | `library` | 7 | Catalog search, availability, account, loans |
 | `archive` | 15 | Course archive: history, instructors, fill rates, grade distribution |
 | `mail` | 5 | Read-only ITU Mail |
@@ -812,6 +813,24 @@ file, the tool is not served on the remote HTTP transport.
   sources by `published_at_iso` (undated last). `empty_sources` names sources that answered
   with no items, `source_errors` those that failed. When `limit` is smaller than what the
   sources offer, each source first gets an equal share
+- `akademi_search_people(query, faculty?, limit)`: people on akademi.itu.edu.tr, the public
+  profile site of İTÜ academic staff. Without `faculty` it calls the site's own person search
+  (`/search-person?st=`); with `faculty` (an id or part of a name) it reads that faculty's page,
+  which also gives each person's department, and filters it by `query`. An unknown faculty
+  returns the list of faculties in the error
+- `akademi_get_profile(username_or_url, include_courses)`: one profile (`/tr/<username>/`):
+  title, name, research areas, education, faculty and department, about text with the office
+  line when it has one, e-mail and phone lines, Scopus / Web of Science / Scholar / ResearchGate
+  links, awards and the links of the person's publication, project and thesis pages (those
+  pages are not read). `include_courses` adds the current term's courses from `/<username>/Dersler`.
+  An unknown username is an error (the site redirects it to `kullaniciBulunamadi.html`)
+- `akademi_stats`: head counts per academic title from the home page chart
+  (`POST /default.aspx/GetAcademicProfileInformation`)
+- `parttime_list_announcements`, `parttime_get_rules`, `parttime_list_units`: the public pages of
+  the part-time student work system (yarizamanli.itu.edu.tr): hiring announcements (unit,
+  positions, weekly hours, gross hourly pay, application window) and notices to working
+  students, the rules (Usul ve Esaslar) article by article, and the units that may hire. The
+  per-announcement and per-unit "Detay" postbacks are not read; nothing signs in or applies
 - `export_course_schedule_ics(crns, department_codes, program_type?, term_start?, term_end?)`:
   the weekly meetings of the given CRNs as iCalendar (RFC 5545) text, read from the public
   course schedule. Each meeting is a weekly recurring event between the first and last day

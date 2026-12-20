@@ -17,6 +17,8 @@ from .app_files import PageFileToolsMixin
 from .app_gpa_simulation import GpaSimulationToolsMixin
 from .grades_overview import GradesOverviewToolsMixin
 from .hocametre import HocametreToolsMixin
+from .itu_akademi import AkademiToolsMixin
+from .parttime_jobs import PartTimeToolsMixin
 from .app_library import LibraryToolsMixin
 from .app_mail import MailToolsMixin
 from .app_ninova import NinovaCourseToolsMixin
@@ -49,6 +51,8 @@ class NinovaMcpApp(
     PortalToolsMixin,
     PublicCatalogToolsMixin,
     CampusToolsMixin,
+    AkademiToolsMixin,
+    PartTimeToolsMixin,
     PlanningToolsMixin,
     LibraryToolsMixin,
     MoodleToolsMixin,
