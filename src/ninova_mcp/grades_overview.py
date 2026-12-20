@@ -88,6 +88,29 @@ def assessment_key(title: Any) -> tuple[str, int | None]:
     return (kind or re.sub(r"[^a-z0-9]+", " ", folded).strip(), number)
 
 
+def merge_same_grades(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One row for a grade both Ninova and OBS publish.
+
+    OBS carries the weight and the class statistics, so its row stays and
+    names Ninova in ``also_on``; a Ninova row with the same assessment and the
+    same score is dropped. Rows that differ in score are both kept.
+    """
+    obs = [row for row in rows if row.get("source") == "obs" and row.get("score") is not None]
+    kept: list[dict[str, Any]] = []
+    for row in rows:
+        if row.get("source") == "ninova" and row.get("score") is not None:
+            twin = next((
+                other for other in obs
+                if assessment_key(other["title"]) == assessment_key(row["title"])
+                and abs(float(other["score"]) - float(row["score"])) < 0.01
+            ), None)
+            if twin is not None:
+                twin.setdefault("also_on", []).append("ninova")
+                continue
+        kept.append(row)
+    return kept
+
+
 def z_score(score: float | None, mean: float | None, std: float | None) -> float | None:
     if score is None or mean is None or not std:
         return None
@@ -611,6 +634,7 @@ class GradesOverviewToolsMixin:
                 rows += obs_rows(self.obs.get_midterm_grades(obs_row["sinifId"]))
             except ObsError as exc:
                 errors.append({"source": "obs", "scope": "in_term_grades", "error": str(exc)[:300]})
+        rows = merge_same_grades(rows)
 
         quiz = None
         if _base_code(code).startswith("FIZ"):

@@ -262,3 +262,22 @@ class OwnMailTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AnnouncementShapesSeenLiveTests(unittest.TestCase):
+    """Wordings taken from real Ninova exam announcements (shortened)."""
+
+    def test_english_final_with_building_in_brackets(self) -> None:
+        from datetime import date
+
+        text = ("The final exam will be held on Wednesday, 6 January 2027, from 09:00 to 10:30 in the "
+                "İnşaat (INB) Building. The exam room is B102. Be there 20 minutes early (08:40).")
+        self.assertEqual(week.announced_exam_info(text, date(2027, 1, 6), "ING 201A"),
+                         {"announced_time": "09:00-10:30", "announced_place": "INB B102"})
+
+    def test_month_first_date_and_location_label(self) -> None:
+        from datetime import date
+
+        text = "Midterm Exam: Date: Thursday, November 26, 2026 Time: 13:30 – 15:30 (120 minutes) Location: EEB 5301"
+        self.assertEqual(week.announced_exam_info(text, date(2026, 11, 26), "CEN 336E"),
+                         {"announced_time": "13:30-15:30", "announced_place": "EEB 5301"})

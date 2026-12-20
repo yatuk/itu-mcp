@@ -358,10 +358,12 @@ own routes such as `/Sinif/<id>.<id>/Notlar`, `/MesajPanosu`, `/Yoklama`, and
 - `get_digest(since, days, refresh, include_mail, include_past_terms)`: one call instead of about
   18. `changes` comes first and lists what changed since the previous digest: new grades (Ninova,
   OBS letter and midterm, physics pool), new and edited announcements (Ninova and Moodle, edits
-  with a capped added/removed line diff), changed deadlines (`previous_due` -> `due`), newly
+  with a capped added/removed line diff; Ninova shows no edit date on announcements, so an edit
+  is found only by comparing the text with the previous digest), changed deadlines (`previous_due` -> `due`), newly
   entered attendance, new assignments and new Turnitin digital receipts (from mail headers only).
   The current summary follows. Each source is read on its own; `sources` gives `ok`, `partial`,
-  `error` or `switched_off` per source, and a failing source keeps its previous snapshot entries.
+  `error`, `skipped` (no registered FIZ course, so the physics pool is not read) or
+  `switched_off` per source, and a failing source keeps its previous snapshot entries.
   The first call stores a baseline only. The snapshot is `<state>/digest-state.json`, written
   owner-only. Not served on the remote HTTP transport, since it reads mail.
 - `search_content(query, course, kinds, limit, offset)`: search the local index of content

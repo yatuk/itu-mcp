@@ -351,3 +351,20 @@ class EstimateCourseModeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MergeSameGradesTests(unittest.TestCase):
+    def test_a_grade_on_both_ninova_and_obs_is_one_row(self) -> None:
+        from ninova_mcp.grades_overview import _row, merge_same_grades
+
+        rows = [
+            _row("Midterm", "ninova", 47.0),
+            _row("Proje2", "ninova", None),
+            _row("Midterm", "obs", 47.0, weight=30.0, class_mean=72.98, std_dev=17.95),
+            _row("Proje1", "obs", 99.0, weight=10.0),
+            _row("Proje1", "ninova", 98.0),
+        ]
+        merged = merge_same_grades(rows)
+        self.assertEqual([(r["title"], r["source"]) for r in merged],
+                         [("Proje2", "ninova"), ("Midterm", "obs"), ("Proje1", "obs"), ("Proje1", "ninova")])
+        self.assertEqual(merged[1]["also_on"], ["ninova"])

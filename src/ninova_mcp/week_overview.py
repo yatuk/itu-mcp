@@ -39,13 +39,21 @@ _MONTHS = {
 }
 _NUMERIC_DATE_RE = re.compile(r"\b(\d{1,2})[./](\d{1,2})[./](\d{4})\b")
 _NAMED_DATE_RE = re.compile(rf"\b(\d{{1,2}})\s+({'|'.join(_MONTHS)})\b(?:\s+(\d{{4}}))?")
-_TIME_RANGE_RE = re.compile(r"(?<![\d.:])([01]?\d|2[0-3])[:.]([0-5]\d)\s*[-–]\s*([01]?\d|2[0-3])[:.]([0-5]\d)(?![\d.:])")
+# "November 26, 2026": month first, as English announcements write it.
+_MONTH_FIRST_DATE_RE = re.compile(rf"\b({'|'.join(_MONTHS)})\s+(\d{{1,2}})\b(?:,?\s+(\d{{4}}))?")
+# "09:00-10:30", "09:00 – 10:30", "from 09:00 to 10:30", "09.00 ile 10.30 arası".
+_TIME_RANGE_RE = re.compile(
+    r"(?<![\d.:])([01]?\d|2[0-3])[:.]([0-5]\d)\s*(?:[-–—]|(?i:to|until|ile))\s*"
+    r"([01]?\d|2[0-3])[:.]([0-5]\d)(?![\d.:])"
+)
+# "the İnşaat (INB) Building", "EEB binası": the building a bare room number belongs to.
+_BUILDING_RE = re.compile(r"\(([A-ZÇĞİÖŞÜ]{2,5})\)\s*(?i:building|bina)|\b([A-ZÇĞİÖŞÜ]{2,5})\s+(?i:building|binas)")
 # "INB B102", "EEB D-101": a building code and a room that starts with a letter.
 _ROOM_RE = re.compile(r"\b([A-ZÇĞİÖŞÜ]{2,5})[ -]?([A-Z]{1,2}-?\d{1,4}[A-Z]?)\b")
 # "Sınav yeri: EEB 5202": any room right after a word that names a place.
 _NAMED_ROOM_RE = re.compile(
-    r"\b(?i:salon|derslik|s[ıi]n[ıi]f|yeri?|room|classroom|hall|place|location)\w*\s*[:\-]?\s*"
-    r"([A-ZÇĞİÖŞÜ]{2,5}[ -]?[A-Z]{0,2}-?\d{1,4}[A-Z]?)\b"
+    r"\b(?i:salon|derslik|s[ıi]n[ıi]f|yeri?|room|classroom|hall|place|location)\w*\s*(?:[:\-]|(?i:is|will be))?\s*"
+    r"([A-ZÇĞİÖŞÜ]{1,5}[ -]?[A-Z]{0,2}-?\d{2,4}[A-Z]?)\b"
 )
 # source name -> what is missing when it could not be read, in the student's words.
 _SOURCE_LOSS = {
@@ -323,7 +331,13 @@ def _dates_in(text: str, year: int) -> set[date]:
             found.add(date(int(full_year), int(month), int(day)))
         except ValueError:
             continue
-    for day, month, full_year in _NAMED_DATE_RE.findall(normalize_lookup_text(text)):
+    folded = normalize_lookup_text(text)
+    for day, month, full_year in _NAMED_DATE_RE.findall(folded):
+        try:
+            found.add(date(int(full_year) if full_year else year, _MONTHS[month], int(day)))
+        except ValueError:
+            continue
+    for month, day, full_year in _MONTH_FIRST_DATE_RE.findall(folded):
         try:
             found.add(date(int(full_year) if full_year else year, _MONTHS[month], int(day)))
         except ValueError:
@@ -349,6 +363,10 @@ def announced_exam_info(text: str, exam_day: date, course_code: str | None) -> d
     own_code = code_key(course_code)
     rooms = [f"{building} {room}" for building, room in _ROOM_RE.findall(text)]
     rooms += [_text(room) for room in _NAMED_ROOM_RE.findall(text)]
+    building = next((a or b for a, b in _BUILDING_RE.findall(text)), None)
+    if building:
+        # A bare "B102" next to "(INB) Building" is the room INB B102.
+        rooms = [f"{building} {room}" if re.fullmatch(r"[A-Z]{1,2}-?\d{1,4}[A-Z]?", room) else room for room in rooms]
     rooms = [room for room in dict.fromkeys(rooms) if code_key(room) != own_code and not _COURSE_CODE_RE.fullmatch(room)]
     if rooms:
         info["announced_place"] = ", ".join(rooms[:3])

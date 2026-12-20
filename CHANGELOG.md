@@ -7,9 +7,32 @@
 - İTÜ oturumu düştüğünde OBS, token isteğini giriş sayfasına yönlendiriyordu; haftalık özet ve diğer OBS araçları
   "OBS returned a login page instead of a JWT" hatası veriyordu. Artık bir kez yeniden giriş yapılıp token tekrar
   isteniyor. Şifrenin üst üste gönderilmemesi için bu en fazla 5 dakikada bir yapılıyor
+- Ağ hatası, DNS hatası, zaman aşımı ve 502/503/504 alan GET istekleri iki kez daha deneniyor: Ninova, OBS, Moodle
+  ve havuz siteleri. Toplam süre 60 saniyeyle sınırlı. Giriş ve gönderim istekleri tekrarlanmıyor
+- `get_week_overview` okunamayan kaynağı `warnings` ile açıkça söylüyor; bir kaynak düşünce o kaynağın maddeleri
+  sessizce kaybolmuyor. Kendi adresinden gelen mailler önemli mail sayılmıyor
+- Ders adı yerine sınıf kimliği (258697), CRN ya da İngilizce ad verildiğinde de ders bulunuyor. Ninova'da sınıfı
+  olmayan bir ders hata yerine boş sonuç ve açıklama döndürüyor
+- Devamsızlık hesabı ders bazında kurala bakıyor (`attendance-rules.json`): en az katılım sayısı, saat sınırı ya da
+  oran. Ekle-bırak dönemi sayılmıyor, staj dersleri atlanıyor, Fizik dersinde havuz kaydı esas alınıyor. Kalan hak
+  hiçbir zaman eksiye düşmüyor
+- Gelen kutusu tarihe göre sıralanıyor
 
 ### İyileştirmeler
 
+- Yeni `get_digest`: mail, duyuru, not, teslim, yoklama, fizik havuzu ve Turnitin makbuzları tek çağrıda. En başta
+  son özetten beri değişenler var: yeni not, yeni ya da düzenlenmiş duyuru (değişen satırlarla), ertelenen teslim,
+  yeni girilen yoklama. "Güncel" istendiğinde asistan önce bunu çağırıyor
+- Yeni `get_grades_overview`: Ninova, OBS ve fizik havuzu notları tek tabloda; ortalama, standart sapma, sıra ve
+  z-skoru kaynak verdiğinde. Fizik II'de 8 kısa sınavın en iyi 7'si hesaplanıyor
+- `estimate_relative_grade` yalnızca ders adıyla çağrılabiliyor: ağırlıkları ve sınıf istatistiklerini kendisi
+  topluyor, DD'den AA'ya her harf için finalde gereken notu iki yönteme göre veriyor
+- Haftalık özette sınavın yeri ve saati, aynı dersin Ninova duyurusunda yazıyorsa oradan tamamlanıyor; quiz ve
+  sınavlarda `online` ve `attendance_required` alanları var
+- Teams bildirim maillerinde mesajın kısa önizlemesi, `pool_get_physics_record(section="syllabus")` ile Fizik
+  izlencesi metin olarak, eski dönem sınıfları eşitlemeden çıkarılıyor
+- Sınav takvimi dışa aktarımında bitiş saati bilinmeyen sınavlar 2 saat sayılıyor ve "süre bilinmiyor" diye
+  işaretleniyor
 - `mail_send` ve `mail_save_draft` düz metnin yanında biçimli (HTML) bir sürüm de gönderebiliyor. Düz metin
   yedek olarak kalıyor; betik, çerçeve ve form içeren HTML reddediliyor
 - Biçimli maillere logo ya da imza görseli gömülebiliyor (`inline_images`). Gömülü görseller, dışarıdan
