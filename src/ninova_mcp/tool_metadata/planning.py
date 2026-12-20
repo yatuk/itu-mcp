@@ -166,7 +166,14 @@ PLANNING_TOOLS: list[dict[str, Any]] = [
             "every open assessment (the final and anything else not graded) under both methods, "
             "with status reachable, already_secured or not_reachable. The class mean and standard "
             "deviation of the total are estimated from the graded components unless class_mean "
-            "and class_std_dev are given; class_statistics says which."
+            "and class_std_dev are given; class_statistics says which. When estimated, the class's "
+            "result on the open part comes from its exam-like components (midterm, final, quiz) "
+            "when any is graded, so near-100 project means do not inflate it; project or homework "
+            "means apply only to open items of the same kind. class_statistics gives method, "
+            "assumption and class_mean_low/class_mean_high (mean ± the larger of 5 points and the "
+            "gap to the all-component estimate), and each final_needed entry adds "
+            "score_needed_low and score_needed_high for that range. note_tr is a short Turkish note "
+            "for the student on what the estimate rests on."
         ),
         "inputSchema": {
             "type": "object",
