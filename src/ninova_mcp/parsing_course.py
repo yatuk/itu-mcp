@@ -76,11 +76,33 @@ def _announcement_author(card: Tag) -> str | None:
     return trailing_spans[-1]
 
 
+def _announcement_published_at(card: Tag, updated_at: str | None) -> str | None:
+    """The printed publication date of a card.
+
+    Read from a date-like ``span.tarih``, then from the ``...lblBaslangic``
+    span, and last from the first date anywhere in the card's text (the edit
+    date, when labelled, is left out of that text).
+    """
+    found = next((item for item in _span_texts(card, "span.tarih") if _looks_like_date(item)), None)
+    if found:
+        return found
+    for span in card.select("[id$='lblBaslangic']"):
+        candidate = clean_text(span.get_text(" ", strip=True))
+        if _looks_like_date(candidate):
+            return candidate
+    text = clean_text(card.get_text(" ", strip=True))
+    if updated_at:
+        text = text.replace(updated_at, " ", 1)
+    match = DATE_RE.search(text)
+    return clean_text(match.group(0)) if match else None
+
+
 def _announcement_item(card: Tag, title_anchor: Tag, page_url: str) -> dict[str, Any]:
     content = card.select_one("div.icerik")
     content_text = clean_text(content.get_text(" ", strip=True) if content else "")
     course_title, class_name, class_url = _announcement_class(content, page_url)
-    published_at = next((item for item in _span_texts(card, "span.tarih") if _looks_like_date(item)), None)
+    updated_at = announcement_updated_at(card)
+    published_at = _announcement_published_at(card, updated_at)
 
     summary = content_text
     summary = _remove_once(summary, course_title)
@@ -95,10 +117,12 @@ def _announcement_item(card: Tag, title_anchor: Tag, page_url: str) -> dict[str,
         "class_name": class_name,
         "class_url": class_url,
         "published_at": published_at,
+        "published_at_iso": ninova_datetime_iso(published_at),
+        "date": published_at,
+        "date_iso": ninova_datetime_iso(published_at),
         "author": _announcement_author(card),
         "summary": summary,
     }
-    updated_at = announcement_updated_at(card)
     if updated_at and updated_at != published_at:
         item["updated_at"] = updated_at
         item["updated_at_iso"] = ninova_datetime_iso(updated_at)
@@ -164,7 +188,7 @@ def _read_announcement_card(card: Tag, content: Tag) -> tuple[str | None, str | 
     heading = card.find(["h1", "h2", "h3"])
     title = clean_text(heading.get_text(" ", strip=True)) if heading is not None else None
     published_at: str | None = None
-    for span in card.select("span.tarih"):
+    for span in card.select("span.tarih, [id$='lblBaslangic']"):
         candidate = clean_text(span.get_text(" ", strip=True))
         if _looks_like_date(candidate):
             published_at = candidate
@@ -214,6 +238,8 @@ def extract_announcement_detail(html: str, page_url: str, base_url: str) -> dict
         "url": page["url"],
         "published_at": published_at,
         "published_at_iso": ninova_datetime_iso(published_at),
+        "date": published_at,
+        "date_iso": ninova_datetime_iso(published_at),
         "body_text": clean_text(body_text),
     }
 
