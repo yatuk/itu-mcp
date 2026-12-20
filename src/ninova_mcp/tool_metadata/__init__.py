@@ -26,6 +26,7 @@ from .tracking import TRACKING_TOOLS
 from .files import FILES_TOOLS
 from .obs import OBS_TOOLS
 from .registration import REGISTRATION_TOOLS
+from .obs_writes import OBS_WRITE_TOOLS
 from .portal import PORTAL_TOOLS
 from .public import PUBLIC_TOOLS
 from .campus import CAMPUS_TOOLS
@@ -44,6 +45,7 @@ TOOL_GROUPS: tuple[list[dict[str, Any]], ...] = (
     FILES_TOOLS,
     OBS_TOOLS,
     REGISTRATION_TOOLS,
+    OBS_WRITE_TOOLS,
     PORTAL_TOOLS,
     PUBLIC_TOOLS,
     CAMPUS_TOOLS,

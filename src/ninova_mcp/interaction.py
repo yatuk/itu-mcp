@@ -25,6 +25,11 @@ REQUIRE_ELICITATION_ENV = "NINOVA_REQUIRE_ELICITATION"
 INTERACTIVE_TOOL_NAMES = frozenset({
     "submit_assignment",
     "obs_save_registration_draft",
+    "obs_delete_registration_draft",
+    "obs_submit_course_registration",
+    "obs_set_ceremony_attendance",
+    "obs_add_ceremony_guest",
+    "obs_delete_ceremony_guest",
     "mail_send",
     "mail_update",
     "sync_all_courses",

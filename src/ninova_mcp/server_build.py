@@ -19,7 +19,7 @@ from .server_info import SERVER_INSTRUCTIONS, SERVER_NAME, SERVER_VERSION
 from .tool_registry import (
     DESTRUCTIVE_TOOL_NAMES,
     LOCAL_TOOL_NAMES,
-    OBS_REGISTRATION_WRITE_TOOL_NAMES,
+    OBS_WRITE_TOOL_NAMES,
     STATEFUL_TOOL_NAMES,
     TOOLS,
 )
@@ -106,7 +106,7 @@ def register_tools(
         # Resolve the write tool's strict types without changing legacy output
         # schemas, which FastMCP derives differently from postponed annotations.
         guarded_result.__signature__ = inspect.signature(  # type: ignore[attr-defined]
-            fn, eval_str=name in OBS_REGISTRATION_WRITE_TOOL_NAMES,
+            fn, eval_str=name in OBS_WRITE_TOOL_NAMES,
         )
         mcp.add_tool(
             guarded_result,

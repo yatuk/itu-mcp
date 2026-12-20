@@ -41,7 +41,19 @@ MAIL_TOOL_NAMES = {
 }
 # Switched off with NINOVA_MAIL_WRITES=0 and never offered by the remote server.
 MAIL_WRITE_TOOL_NAMES = {"mail_save_draft", "mail_send", "mail_update"}
-OBS_REGISTRATION_WRITE_TOOL_NAMES = {"obs_save_registration_draft"}
+OBS_REGISTRATION_WRITE_TOOL_NAMES = {
+    "obs_save_registration_draft",
+    "obs_delete_registration_draft",
+    "obs_submit_course_registration",
+}
+OBS_CEREMONY_WRITE_TOOL_NAMES = {
+    "obs_set_ceremony_attendance",
+    "obs_add_ceremony_guest",
+    "obs_delete_ceremony_guest",
+}
+# Every tool that writes to the OBS account. Each has its own operator opt-in,
+# and none is ever served by the remote HTTP transport.
+OBS_WRITE_TOOL_NAMES = OBS_REGISTRATION_WRITE_TOOL_NAMES | OBS_CEREMONY_WRITE_TOOL_NAMES
 REMOTE_EXCLUDED_TOOLS = {
     "download_resource",
     "snapshot_page",
@@ -77,6 +89,7 @@ REMOTE_EXCLUDED_TOOLS = {
     "get_digest",
 }
 REMOTE_EXCLUDED_TOOLS |= MAIL_WRITE_TOOL_NAMES
+REMOTE_EXCLUDED_TOOLS |= OBS_WRITE_TOOL_NAMES
 REMOTE_TOOL_NAMES: list[str] = [
     name for name in LOCAL_TOOL_NAMES if name not in REMOTE_EXCLUDED_TOOLS
 ]
@@ -104,6 +117,15 @@ STATEFUL_TOOL_NAMES = {
 }
 STATEFUL_TOOL_NAMES |= SEAT_WATCH_STATEFUL_TOOL_NAMES
 STATEFUL_TOOL_NAMES |= MAIL_WRITE_TOOL_NAMES
+STATEFUL_TOOL_NAMES |= OBS_WRITE_TOOL_NAMES
+# Reruns the eligibility check on the saved draft: OBS stores new verdicts and
+# counts it against the same quota as the CRN checker.
+STATEFUL_TOOL_NAMES.add("obs_recheck_registration_draft")
 # Signs in to a third-party platform and counts against a daily search limit.
 STATEFUL_TOOL_NAMES.add("proquest_search")
-DESTRUCTIVE_TOOL_NAMES = {"submit_assignment", "obs_save_registration_draft", "mail_send", "mail_update"}
+DESTRUCTIVE_TOOL_NAMES = {
+    "submit_assignment", "obs_save_registration_draft", "mail_send", "mail_update",
+    "obs_delete_registration_draft", "obs_submit_course_registration", "obs_delete_ceremony_guest",
+    # Overwrites the earlier attendance answer.
+    "obs_set_ceremony_attendance",
+}

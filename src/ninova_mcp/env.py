@@ -84,6 +84,8 @@ AUTO_ENV_SAFE_KEYS: frozenset[str] = frozenset(
 AUTO_ENV_RESTRICT_ONLY_KEYS: dict[str, Callable[[str], bool]] = {
     "NINOVA_ALLOW_UPLOADS": _is_off,
     "NINOVA_MAIL_WRITES": _is_off,
+    # On by default; a discovered file may only switch the ceremony writes off.
+    "NINOVA_OBS_CEREMONY_WRITES": _is_off,
     "NINOVA_REQUIRE_ELICITATION": _is_on,
     "NINOVA_REMOTE_REQUIRE_API_KEY": _is_on,
     "NINOVA_REMOTE_PROTECT_ALL": _is_on,
@@ -114,6 +116,7 @@ AUTO_ENV_BLOCKED_KEYS: frozenset[str] = frozenset(
         "NINOVA_ATTENDANCE_RULES",
         # Account writes.
         "NINOVA_OBS_REGISTRATION_WRITES",
+        "NINOVA_OBS_REGISTRATION_SUBMIT",
         # Signing in to a licensed third-party platform with the library account.
         "NINOVA_PROQUEST_ENABLE",
         "NINOVA_PROQUEST_DAILY_SEARCHES",

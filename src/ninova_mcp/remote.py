@@ -31,7 +31,7 @@ from .remote_security import (
     validate_mcp_mount_path,
 )
 from .server_build import ToolCallGate
-from .tool_registry import DESTRUCTIVE_TOOL_NAMES
+from .tool_registry import DESTRUCTIVE_TOOL_NAMES, OBS_WRITE_TOOL_NAMES
 from .toolsets import filter_tool_names
 from .server import (
     MAIL_TOOL_NAMES,
@@ -48,7 +48,14 @@ from .server import (
 
 # Tools that change the student's data. They are never served over HTTP, no
 # matter what any environment variable says.
-NEVER_REMOTE_TOOL_NAMES = frozenset(DESTRUCTIVE_TOOL_NAMES | OBS_REGISTRATION_WRITE_TOOL_NAMES)
+# The later OBS account writes (draft delete, add/drop, ceremony) are kept in
+# their own set; both sets are checked everywhere below.
+NEVER_REMOTE_OBS_WRITE_TOOL_NAMES = frozenset(OBS_WRITE_TOOL_NAMES)
+NEVER_REMOTE_TOOL_NAMES = frozenset(
+    (DESTRUCTIVE_TOOL_NAMES | OBS_REGISTRATION_WRITE_TOOL_NAMES)
+    - (NEVER_REMOTE_OBS_WRITE_TOOL_NAMES - {"obs_save_registration_draft"})
+)
+_ALL_NEVER_REMOTE = NEVER_REMOTE_TOOL_NAMES | NEVER_REMOTE_OBS_WRITE_TOOL_NAMES
 
 _LOOPBACK_ALLOWED_HOSTS = ["127.0.0.1:*", "localhost:*", "[::1]:*"]
 _LOOPBACK_ALLOWED_ORIGINS = ["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*"]
@@ -79,7 +86,7 @@ def _selected_remote_tool_names() -> list[str]:
         if (
             _env_flag("NINOVA_REMOTE_ENABLE_MAIL", default=False)
             or name not in MAIL_TOOL_NAMES
-        ) and name not in NEVER_REMOTE_TOOL_NAMES
+        ) and name not in _ALL_NEVER_REMOTE
     ]
     # Toolset selection only narrows the list; with both variables unset it
     # returns the list unchanged. The rules above and below still apply.
@@ -288,7 +295,7 @@ def _build_fastmcp(
     if transport_security is None:
         transport_security = _build_transport_security(host, [])
     tool_names = _selected_remote_tool_names()
-    leaked = sorted(NEVER_REMOTE_TOOL_NAMES.intersection(tool_names))
+    leaked = sorted(_ALL_NEVER_REMOTE.intersection(tool_names))
     if leaked:  # third check, after the excluded set and the selection filter
         raise RuntimeError("Write tools must never be served remotely: " + ", ".join(leaked))
     mcp = FastMCP(
