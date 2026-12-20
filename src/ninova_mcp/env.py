@@ -84,6 +84,7 @@ AUTO_ENV_SAFE_KEYS: frozenset[str] = frozenset(
 AUTO_ENV_RESTRICT_ONLY_KEYS: dict[str, Callable[[str], bool]] = {
     "NINOVA_ALLOW_UPLOADS": _is_off,
     "NINOVA_MAIL_WRITES": _is_off,
+    "NINOVA_KOVAN_WRITES": _is_off,
     "NINOVA_REQUIRE_ELICITATION": _is_on,
     "NINOVA_REMOTE_REQUIRE_API_KEY": _is_on,
     "NINOVA_REMOTE_PROTECT_ALL": _is_on,

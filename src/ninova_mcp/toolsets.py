@@ -239,6 +239,22 @@ TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
             "archive_status",
         ),
     ),
+    "kovan": (
+        "İTÜ Kovan file cloud: list, search, read, download, quota, shares; upload, move, delete and links when enabled",
+        (
+            "kovan_list",
+            "kovan_search",
+            "kovan_get_quota",
+            "kovan_read_file",
+            "kovan_download",
+            "kovan_list_shares",
+            "kovan_upload",
+            "kovan_create_folder",
+            "kovan_move",
+            "kovan_delete",
+            "kovan_create_share_link",
+        ),
+    ),
     "mail": (
         "ITU Mail: search, read, attachments; drafts and sending when enabled",
         (

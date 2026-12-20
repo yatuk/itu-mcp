@@ -124,6 +124,18 @@ without elicitation relies on its own tool approval prompt, so do not set `mail_
 always allow there. `NINOVA_REQUIRE_ELICITATION=1` refuses to send without a dialog, and
 `NINOVA_MAIL_WRITES=0` switches writing off completely. The password is sent only to `smtp.itu.edu.tr`.
 
+### İTÜ Kovan
+
+`kovan.itu.edu.tr` is an old ownCloud/Nextcloud-style server (11.1.0, past its vendor's
+support). It takes the İTÜ password with HTTP Basic authentication, so the password is sent
+on every request; it goes only to that one host, over HTTPS with a verified certificate, and
+every redirect hop is checked against the host. Remote paths cannot leave the student's own
+files. The write tools (upload, new folder, move, delete to the trash bin, public links) are on
+by default like mail writing, each needs a preview and a code bound to the exact change, and
+`NINOVA_KOVAN_WRITES=0` switches them off. A public link makes the item reachable by anyone who
+has it, so do not set `kovan_create_share_link` to always allow. No Kovan tool is served by the
+remote HTTP server.
+
 ### Other third-party services
 
 These hosts are fixed in the code and cannot be changed by configuration. None of them
