@@ -151,6 +151,7 @@ Listede olmayan bir asistan kullanıyorsan ve yerel (stdio) MCP sunucusu ekleyeb
 | `obs`, `registration` | Haftalık özet, devamsızlık hakkı, notlar, transkript, program, mezuniyet durumu, kayıt taslağı ve seçmeli gruplar | İTÜ |
 | `moodle` | Moodle dersleri. Fizik, kimya, matematik havuz belgeleri. Fizikte yoklama, kısa sınav ve sınav sonucu | Karma |
 | `portal` | Yemekhane, kampüs kartı, bildirimler, yardım talepleri | İTÜ |
+| `kovan` | Kovan dosya bulutu: listeleme, arama, okuma, indirme, kota, paylaşımlar; yükleme, taşıma, çöpe silme, herkese açık bağlantı | İTÜ |
 | `mail` | Tüm klasörlerde arama, yazışma ve ek okuma, taslak, gönderme, yanıtlama ve taşıma | İTÜ |
 | `planning` | GANO simülasyonu, hedef ortalama, çakışma, ön şart ve dönem planı | Karma |
 | `public`, `campus` | Ders programı, boş kontenjan ve derslik, resmi ders denklikleri, sınav takvimi, rehber, mekik, takvim (.ics) | Yok |
@@ -184,7 +185,7 @@ Program senin bilgisayarında çalışır. Arada bize ait bir sunucu yok, kullan
 
 İTÜ şifren yalnızca İTÜ'nün giriş, Moodle ve e-posta sunucularına gider. Kütüphane hesabının şifresi ayrıdır. Onu kütüphane kataloğu kullanır, ProQuest'i açtıysan bir de İTÜ'nün OpenAthens giriş sayfası.
 
-Hesabında değişiklik yapabilen araçlar ödev yükleme, kayıt taslağı kaydetme ve mail yazma. Ödev yüklemeden, taslağı değiştirmeden ve mail göndermeden önce ne yapacağını gösterip sana sorar. Kayıt taslağı kapalı gelir, `NINOVA_OBS_REGISTRATION_WRITES=1` ile açılır. Mail yazmayı istemezsen `NINOVA_MAIL_WRITES=0` ile kapat. Asistanında `mail_send` için "her zaman izin ver" seçme, çünkü asistan yabancılardan gelen mailleri de okuyor. Mailleri kalıcı olarak silmez, ders kaydı yapmaz.
+Hesabında değişiklik yapabilen araçlar ödev yükleme, kayıt taslağı kaydetme ve mail yazma. Ödev yüklemeden, taslağı değiştirmeden ve mail göndermeden önce ne yapacağını gösterip sana sorar. Kayıt taslağı kapalı gelir, `NINOVA_OBS_REGISTRATION_WRITES=1` ile açılır. Mail yazmayı istemezsen `NINOVA_MAIL_WRITES=0` ile kapat. Kovan'da dosya değiştiren araçlar (yükleme, taşıma, silme, bağlantı) da açık gelir ve önce önizleme gösterir; `NINOVA_KOVAN_WRITES=0` ile kapanır. Asistanında `mail_send` için "her zaman izin ver" seçme, çünkü asistan yabancılardan gelen mailleri de okuyor. Mailleri kalıcı olarak silmez, ders kaydı yapmaz.
 
 Bazı araçlar İTÜ dışındaki sitelere de sorgu atar. Hiçbirine İTÜ şifren gitmez:
 

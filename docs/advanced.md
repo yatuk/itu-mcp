@@ -122,6 +122,7 @@ only the groups you need. Each tool belongs to exactly one group:
 | `campus` | 5 | No login: shuttle, directory, buildings, sports hours, announcements |
 | `library` | 7 | Catalog search, availability, account, loans |
 | `archive` | 15 | Course archive: history, instructors, fill rates, grade distribution |
+| `kovan` | 11 | İTÜ Kovan file cloud: list, search, read, download, quota, shares; upload, folders, move, delete and public links (writes on by default, `NINOVA_KOVAN_WRITES=0` switches them off) |
 | `mail` | 5 | Read-only ITU Mail |
 
 ```bash
@@ -537,6 +538,41 @@ card is sent without them. OBS has no personal website, so add one with
 `NINOVA_MAIL_SIGNATURE_WEBSITE` or `{"website": "https://..."}` in
 `~/.ninova_state/mail-signature.json`; only `https://` addresses are used. The server asks
 the assistant to offer this choice before the first preview of a new message.
+
+### İTÜ Kovan file cloud
+
+The `kovan` toolset reads and changes the student's files on `kovan.itu.edu.tr`, the
+university's ownCloud/Nextcloud-style file cloud (version 11.1.0). It signs in with HTTP Basic
+authentication: the İTÜ username (the part of `NINOVA_USERNAME` before `@`) and
+`NINOVA_PASSWORD`. WebDAV paths use the account id from the OCS `cloud/user` endpoint, which
+is not the username; it is looked up once per session. Paths are always inside the student's
+own files; `..`, `.`, backslashes, URLs and control characters are refused before any request.
+All Kovan tools stay on the local stdio server; the remote HTTP server never offers them.
+
+Reading:
+
+- `kovan_list`: a folder's items (name, path, type, size, modified, etag), or one item with `depth=0`.
+- `kovan_search`: names containing a text. Kovan answers WebDAV SEARCH with 501, so folders are
+  walked with Depth 1 PROPFIND requests, at most 60 folders, 8 levels and 50 results.
+- `kovan_get_quota`: used and free space. A negative free value from the server means unknown.
+- `kovan_read_file`: the text of a PDF, DOCX, PPTX or text file up to 25 MiB, read in memory.
+- `kovan_download`: saves a file under `downloads/kovan` in the state directory, with the same
+  name rules as `download_resource`.
+- `kovan_list_shares`: the student's shares. Link passwords (and their hashes) are never returned.
+
+Writing. On by default, like mail; `NINOVA_KOVAN_WRITES=0` switches all five off:
+
+- `kovan_upload`: one local file, up to 100 MiB. Hidden files, key files and executables are
+  refused, as for mail attachments. An existing file is replaced only with `overwrite=true`.
+- `kovan_create_folder`, `kovan_move` (also renames; never replaces an existing item).
+- `kovan_delete`: Kovan moves the item to its trash bin, where it can be restored from the web page.
+- `kovan_create_share_link`: a public read-only link. Anyone who has the link can open the item
+  until it expires (7 days by default, at most 90), optionally with a password.
+
+Each write first returns a preview and a `confirmation_code`; only a second call with
+`confirm=true` and that code acts, after the client's confirmation dialog when it has one.
+Writes are sent once and never retried; a connection lost during one is reported as
+`uncertain`. Reads (GET, PROPFIND) are retried after a network or gateway error.
 
 ### Mail reading scope
 
