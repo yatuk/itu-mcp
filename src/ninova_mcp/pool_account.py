@@ -268,8 +268,12 @@ class PhysicsPoolClient:
         student_number: Callable[[], str],
         username: str | None = None,
         session: requests.Session | None = None,
+        syllabus_documents: Callable[[str], dict[str, Any]] | None = None,
     ) -> None:
         self._student_number = student_number
+        # The public pool site's document list (PoolSiteClient.list_documents);
+        # it holds the real syllabus link, whose path names the term.
+        self._syllabus_documents = syllabus_documents
         self._username = username
         self.session = session or requests.Session()
         self.session.headers.update(DEFAULT_HEADERS)
@@ -347,14 +351,13 @@ class PhysicsPoolClient:
         text = (extracted.get("text") or "").strip()
         return (text or None), response.url
 
-    @staticmethod
-    def _syllabus_url(code: str) -> str | None:
+    def _syllabus_url(self, code: str) -> str | None:
         """The syllabus link the pool site lists for this course (its path holds the term)."""
-        from .pool_client import PoolSiteClient
-
+        if self._syllabus_documents is None:
+            return None
         compact = str(code).replace(" ", "").upper()
         try:
-            documents = PoolSiteClient().list_documents(compact).get("documents") or []
+            documents = self._syllabus_documents(compact).get("documents") or []
         except Exception:  # only a better link; the guessed one is tried without it
             return None
         for document in documents:

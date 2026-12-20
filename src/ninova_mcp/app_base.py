@@ -193,7 +193,10 @@ class AppBase:
         if self._physics_pool is None:
             with self._client_lock:
                 if self._physics_pool is None:
-                    self._physics_pool = server_namespace().PhysicsPoolClient(student_number=self._student_number)
+                    self._physics_pool = server_namespace().PhysicsPoolClient(
+                        student_number=self._student_number,
+                        syllabus_documents=lambda code: self.pool.list_documents(code),
+                    )
         return self._physics_pool
 
     def _official_equivalences(self) -> OfficialEquivalences:

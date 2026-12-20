@@ -227,15 +227,18 @@ class SyllabusLinkTests(unittest.TestCase):
             {"url": "https://fizikhavuz.itu.edu.tr/docs/syllabus/term-1/FIZ101E.pdf?v=1"},
             {"url": "https://fizikhavuz.itu.edu.tr/docs/syllabus/term-1/FIZ102E.pdf?v=2"},
         ]}
-        with patch.object(pool_client.PoolSiteClient, "list_documents", return_value=listed):
-            self.assertEqual(PhysicsPoolClient._syllabus_url("FIZ 102E"),
+        client = PhysicsPoolClient(student_number=lambda: "1", syllabus_documents=lambda code: listed)
+        with patch.object(pool_client.PoolSiteClient, "list_documents", side_effect=AssertionError("no network")):
+            self.assertEqual(client._syllabus_url("FIZ 102E"),
                              "https://fizikhavuz.itu.edu.tr/docs/syllabus/term-1/FIZ102E.pdf?v=2")
 
     def test_no_listed_link_gives_none(self) -> None:
-        from unittest.mock import patch
 
         from ninova_mcp import pool_client
         from ninova_mcp.pool_account import PhysicsPoolClient
 
-        with patch.object(pool_client.PoolSiteClient, "list_documents", side_effect=pool_client.PoolSiteError("down")):
-            self.assertIsNone(PhysicsPoolClient._syllabus_url("FIZ 102E"))
+        def down(code):
+            raise pool_client.PoolSiteError("down")
+
+        self.assertIsNone(PhysicsPoolClient(student_number=lambda: "1", syllabus_documents=down)._syllabus_url("FIZ 102E"))
+        self.assertIsNone(PhysicsPoolClient(student_number=lambda: "1")._syllabus_url("FIZ 102E"))
