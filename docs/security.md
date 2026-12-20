@@ -274,7 +274,38 @@ holds. The transport is therefore closed by default
   Both resolve opaque identifiers from the current account/catalog page before a
   POST and are excluded from remote HTTP transport. These legacy operations are
   unavailable on the current Sirsi platform and fail before any account request.
-- Course registration and course dropping are intentionally not implemented.
+- `obs_submit_course_registration` really registers for and drops courses through
+  `/api/ders-kayit/v21`. It is off unless `NINOVA_OBS_REGISTRATION_SUBMIT=1`, a switch of its own
+  that is separate from the draft switch and that a discovered `.env` cannot set. The request body
+  (`ECRN`/`SCRN`) and the reading of the answer (HTTP 200 with per-CRN result lists) follow OBS's own
+  add/drop page. The preview lists
+  the current registered CRNs and the exact CRNs to add and drop, and its confirmation code is
+  bound to those three lists. The POST is sent once with no redirect, retry or authentication
+  replay; the outcome comes from OBS's per-CRN answer and a fresh read of the registered course
+  list, and any disagreement between the two is reported as `uncertain`.
+- `obs_delete_registration_draft` deletes the saved draft (the SPA does this with a GET to
+  `TaslakSil/<term>`). It is on by default and switched off with
+  `NINOVA_OBS_REGISTRATION_WRITES=0`; that variable still has to be exactly `1` for
+  `obs_save_registration_draft`. Two steps with a confirmation code bound to the term and the
+  CRNs in the draft, one request, readback of the draft.
+- `obs_set_ceremony_attendance`, `obs_add_ceremony_guest` and `obs_delete_ceremony_guest` change
+  the graduation ceremony application. They are on by default and switched off with
+  `NINOVA_OBS_CEREMONY_WRITES=0` (a discovered `.env` may set `0`, never `1`). They refuse while
+  OBS does not accept applications. Guest names typed by the user go only to OBS; they are not
+  logged or stored locally. Same two steps, single request and readback of the guest list or
+  attendance state.
+- `obs_save_contact`, `obs_delete_contact` and `obs_sync_profile_photo` change the OBS profile. They
+  are on by default and switched off with `NINOVA_OBS_PROFILE_WRITES=0` (a discovered `.env` may set
+  `0`, never `1`). Contact values are checked like on the OBS page, go only to OBS and are not
+  logged. Same two steps, single request and readback of the contact list; for the photo sync the
+  readback can only show that a photo is readable afterwards.
+- All of these OBS writes are annotated non-read-only, the deleting and submitting ones (and the
+  attendance change and the profile writes, which overwrite earlier data) as destructive, and none is served by
+  the remote HTTP transport. Their confirmation codes are HMACs keyed with a secret held only by
+  the running server process, so a model cannot produce one without a preview.
+- `obs_recheck_registration_draft` asks OBS to rerun the check on the saved draft. It changes no
+  CRNs but stores new verdicts and counts against the same quota as the CRN checker, so it is
+  annotated non-read-only.
 - `obs_validate_registration_plan` and `obs_get_elective_group` send CRNs to the OBS
   draft-check endpoint. They save nothing, but OBS holds a short transaction lock and
   counts each check against a quota, so both are annotated as non-read-only.

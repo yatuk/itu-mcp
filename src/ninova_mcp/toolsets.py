@@ -90,6 +90,10 @@ TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
             "obs_get_advisor",
             "obs_get_internships",
             "obs_get_contacts",
+            "obs_get_contact_types",
+            "obs_save_contact",
+            "obs_delete_contact",
+            "obs_sync_profile_photo",
             "obs_list_registered_courses",
             "obs_get_course_grades",
             "obs_get_attendance",
@@ -110,13 +114,26 @@ TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
         ),
     ),
     "registration": (
-        "OBS course registration: status, draft, elective groups, plan check",
+        "OBS course registration: status, draft, elective groups, plan check, add/drop",
         (
             "obs_get_registration_status",
             "obs_get_registration_draft",
             "obs_save_registration_draft",
+            "obs_delete_registration_draft",
+            "obs_recheck_registration_draft",
+            "obs_get_registration_draft_crns",
+            "obs_submit_course_registration",
             "obs_get_elective_group",
             "obs_validate_registration_plan",
+        ),
+    ),
+    "ceremony": (
+        "OBS graduation ceremony: attendance, stands, guests and guest tickets",
+        (
+            "obs_get_ceremony_guest_ticket",
+            "obs_set_ceremony_attendance",
+            "obs_add_ceremony_guest",
+            "obs_delete_ceremony_guest",
         ),
     ),
     "portal": (

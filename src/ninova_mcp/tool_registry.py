@@ -45,6 +45,26 @@ MAIL_TOOL_NAMES = {
 }
 # Switched off with NINOVA_MAIL_WRITES=0 and never offered by the remote server.
 MAIL_WRITE_TOOL_NAMES = {"mail_save_draft", "mail_send", "mail_update"}
+OBS_REGISTRATION_WRITE_TOOL_NAMES = {
+    "obs_save_registration_draft",
+    "obs_delete_registration_draft",
+    "obs_submit_course_registration",
+}
+OBS_CEREMONY_WRITE_TOOL_NAMES = {
+    "obs_set_ceremony_attendance",
+    "obs_add_ceremony_guest",
+    "obs_delete_ceremony_guest",
+}
+OBS_PROFILE_WRITE_TOOL_NAMES = {
+    "obs_save_contact",
+    "obs_delete_contact",
+    "obs_sync_profile_photo",
+}
+# Every tool that writes to the OBS account. Each has its own operator switch,
+# and none is ever served by the remote HTTP transport.
+OBS_WRITE_TOOL_NAMES = (
+    OBS_REGISTRATION_WRITE_TOOL_NAMES | OBS_CEREMONY_WRITE_TOOL_NAMES | OBS_PROFILE_WRITE_TOOL_NAMES
+)
 OBS_REGISTRATION_WRITE_TOOL_NAMES = {"obs_save_registration_draft"}
 KOVAN_READ_TOOL_NAMES = {
     "kovan_list",
@@ -103,6 +123,7 @@ REMOTE_EXCLUDED_TOOLS = {
     "get_digest",
 }
 REMOTE_EXCLUDED_TOOLS |= MAIL_WRITE_TOOL_NAMES
+REMOTE_EXCLUDED_TOOLS |= OBS_WRITE_TOOL_NAMES
 # Kovan uses the student's password over Basic auth and holds personal files:
 # local stdio only, reads included.
 REMOTE_EXCLUDED_TOOLS |= KOVAN_READ_TOOL_NAMES | KOVAN_WRITE_TOOL_NAMES
@@ -136,13 +157,24 @@ STATEFUL_TOOL_NAMES = {
 }
 STATEFUL_TOOL_NAMES |= SEAT_WATCH_STATEFUL_TOOL_NAMES
 STATEFUL_TOOL_NAMES |= MAIL_WRITE_TOOL_NAMES
+STATEFUL_TOOL_NAMES |= OBS_WRITE_TOOL_NAMES
+# Reruns the eligibility check on the saved draft: OBS stores new verdicts and
+# counts it against the same quota as the CRN checker.
+STATEFUL_TOOL_NAMES.add("obs_recheck_registration_draft")
 STATEFUL_TOOL_NAMES |= KOVAN_WRITE_TOOL_NAMES
 # Creates a new local file on every call, like download_resource.
 STATEFUL_TOOL_NAMES.add("kovan_download")
 STATEFUL_TOOL_NAMES |= CALDAV_WRITE_TOOL_NAMES
 # Signs in to a third-party platform and counts against a daily search limit.
 STATEFUL_TOOL_NAMES.add("proquest_search")
-DESTRUCTIVE_TOOL_NAMES = {"submit_assignment", "obs_save_registration_draft", "mail_send", "mail_update"}
+DESTRUCTIVE_TOOL_NAMES = {
+    "submit_assignment", "obs_save_registration_draft", "mail_send", "mail_update",
+    "obs_delete_registration_draft", "obs_submit_course_registration", "obs_delete_ceremony_guest",
+    # Overwrites the earlier attendance answer.
+    "obs_set_ceremony_attendance",
+    # Delete or overwrite profile data.
+    "obs_delete_contact", "obs_save_contact", "obs_sync_profile_photo",
+}
 # Annotated destructive too (a sync may delete its own events, remove_all
 # deletes all of them). Kept out of the set above, which remote.py treats as
 # its fixed never-remote list; REMOTE_EXCLUDED_TOOLS keeps these local.

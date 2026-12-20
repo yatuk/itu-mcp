@@ -465,8 +465,12 @@ def portal_status(obs: Any) -> dict[str, Any]:
 # -- graduation ceremony ------------------------------------------------------------
 
 
-def graduation_ceremony(obs: Any) -> dict[str, Any]:
-    """The ceremony application window, the student's answer and the guest count."""
+def graduation_ceremony(obs: Any, *, include_guests: bool = False) -> dict[str, Any]:
+    """The ceremony application window, the student's answer and the guest count.
+
+    Guest names belong to other people: they are returned only with
+    ``include_guests=True``, which the user asks for explicitly.
+    """
     errors: list[dict[str, str]] = []
     payload = obs.api_get(CEREMONY_PERIOD_PATH)
     if isinstance(payload, dict) and payload.get("statusCode") not in (None, 0, "0") and not payload.get(
@@ -499,11 +503,23 @@ def graduation_ceremony(obs: Any) -> dict[str, Any]:
         _require_ok(obs.api_get(CEREMONY_PLACES_PATH), "the ceremony places"), "mezuniyetMekanBilgisiList"))
     if places is not None:
         result["places"] = [row.get("mekanAdi") for row in places if row.get("mekanAdi")]
+        # The ids obs_add_ceremony_guest takes; stand names only, nothing personal.
+        result["place_options"] = [
+            _compact({"place_id": row.get("mekanId"), "name": row.get("mekanAdi")}) for row in places
+        ]
     guests = _section(errors, "guests", lambda: _rows(
         _require_ok(obs.api_get(CEREMONY_GUESTS_PATH), "the guest list"), "mezuniyetMisafirListesi"))
     if guests is not None:
         # Guest names belong to other people; only the count is shown.
         result["guest_count"] = len(guests)
+        if include_guests:
+            result["guests"] = [_compact({
+                "guest_id": row.get("id"), "first_name": row.get("ad"), "last_name": row.get("soyad"),
+                "place": row.get("mekanBilgisi"),
+            }) for row in guests]
     result["errors"] = errors
-    result["note"] = "Applying, adding guests and tickets are done on OBS itself; this tool only reads."
+    result["note"] = (
+        "This tool only reads. obs_set_ceremony_attendance, obs_add_ceremony_guest and "
+        "obs_delete_ceremony_guest change the application; obs_get_ceremony_guest_ticket reads a ticket."
+    )
     return result

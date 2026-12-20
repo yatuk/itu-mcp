@@ -44,9 +44,10 @@ lifetimes, pacing, `NINOVA_COMPACT_DEFAULT`, the session cookie settings and the
 toolset variables. It may not set the security-relevant keys: `NINOVA_BASE_URL`,
 `NINOVA_OBS_BASE_URL`, `NINOVA_LIBRARY_BASE_URL`, `NINOVA_MAIL_HOST`,
 `NINOVA_MAIL_PORT`, `NINOVA_LIBRARY_CA_BUNDLE`, `NINOVA_LIBRARY_PROXY_URL`,
-`NINOVA_STATE_DIR`, `NINOVA_ATTENDANCE_RULES`, `NINOVA_OBS_REGISTRATION_WRITES` and most remote transport
+`NINOVA_STATE_DIR`, `NINOVA_ATTENDANCE_RULES`, `NINOVA_OBS_REGISTRATION_WRITES`,
+`NINOVA_OBS_REGISTRATION_SUBMIT` and most remote transport
 settings. Two switches can be moved in the stricter direction only:
-`NINOVA_ALLOW_UPLOADS=0` and `NINOVA_REQUIRE_ELICITATION=1` are honoured, the
+`NINOVA_ALLOW_UPLOADS=0`, `NINOVA_OBS_CEREMONY_WRITES=0` and `NINOVA_REQUIRE_ELICITATION=1` are honoured, the
 opposite values are not. An ignored key is named on stderr at startup (the value is
 never printed). To use such a key, set it in the process environment, for example
 in the `env` block of the MCP client, or name the file with `NINOVA_ENV_FILE`.
@@ -540,6 +541,50 @@ card is sent without them. OBS has no personal website, so add one with
 `NINOVA_MAIL_SIGNATURE_WEBSITE` or `{"website": "https://..."}` in
 `~/.ninova_state/mail-signature.json`; only `https://` addresses are used. The server asks
 the assistant to offer this choice before the first preview of a new message.
+
+### Writing to OBS
+
+These tools change the OBS account. None of them is offered by the remote HTTP server,
+whatever the variables say.
+
+| Variable | Default | Tools |
+| --- | --- | --- |
+| `NINOVA_OBS_REGISTRATION_WRITES` | off for saving, on for deleting | `obs_save_registration_draft` needs `=1`. `obs_delete_registration_draft` works unless `=0`. |
+| `NINOVA_OBS_REGISTRATION_SUBMIT` | off | `obs_submit_course_registration` (real add/drop) needs `=1`. |
+| `NINOVA_OBS_CEREMONY_WRITES` | on | `obs_set_ceremony_attendance`, `obs_add_ceremony_guest`, `obs_delete_ceremony_guest`; `=0` switches them off. |
+| `NINOVA_OBS_PROFILE_WRITES` | on | `obs_save_contact`, `obs_delete_contact`, `obs_sync_profile_photo`; `=0` switches them off. |
+
+The switches accept `1/true/yes/on` and `0/false/no/off`, except the two opt-ins
+(`NINOVA_OBS_REGISTRATION_WRITES` for saving, `NINOVA_OBS_REGISTRATION_SUBMIT`), which need
+exactly `1`. Any other value refuses the write.
+
+Every tool above except `obs_save_registration_draft` works in two steps. The first call reads
+the current state and sends nothing; it returns a preview and a `confirmation_code`. Only a second
+call with `confirm=true` and that code writes. The code is tied to the arguments and to the
+state it was computed from, so a changed draft, course list or guest list makes it stale, and a
+code from an earlier server process never matches. Clients with elicitation support also show
+the user a dialog. The request is sent once, never retried, and then checked with a fresh read:
+the result is `completed`, `rejected`, `uncertain` (and `partial` for add/drop). An uncertain
+result must not be resent before the user checks OBS.
+
+- `obs_delete_registration_draft`: deletes the whole saved draft of the active term. It does not
+  register or drop courses.
+- `obs_submit_course_registration`: really registers (`add_crns`) and drops (`drop_crns`) courses,
+  up to 12 each. It sends exactly what OBS's add/drop page sends (`{"ECRN": [...], "SCRN": [...]}`)
+  and takes the term and the add/drop permissions from the same registration time check. The
+  result has OBS's answer per CRN and a readback of the registered course list.
+- `obs_set_ceremony_attendance`, `obs_add_ceremony_guest`, `obs_delete_ceremony_guest`: only while
+  OBS accepts ceremony applications. Guest names go only to OBS and are not logged.
+- `obs_save_contact` adds a contact entry or changes one (`contact_id`), `obs_delete_contact` removes
+  one. Values are checked the way the OBS page checks them (digits for phones, e-mail and web
+  address patterns) and go only to OBS.
+- `obs_sync_profile_photo`: the profile page's "update photo" button; OBS fetches the photo again
+  from İTÜ's records. Nothing is uploaded.
+
+Reads that need no switch: `obs_recheck_registration_draft` (reruns OBS's check on the saved
+draft; it does not change its CRNs), `obs_get_registration_draft_crns`, `obs_get_contact_types`,
+`obs_get_graduation_ceremony` (guest names only with `include_guests=true`) and
+`obs_get_ceremony_guest_ticket`.
 
 ### İTÜ Kovan file cloud
 

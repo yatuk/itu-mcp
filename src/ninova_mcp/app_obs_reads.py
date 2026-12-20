@@ -63,10 +63,10 @@ class ObsReadToolsMixin:
 
         return portal_status(self.obs)
 
-    def obs_get_graduation_ceremony(self) -> dict[str, Any]:
+    def obs_get_graduation_ceremony(self, include_guests: bool = False) -> dict[str, Any]:
         from .obs_student_reads import graduation_ceremony
 
-        return graduation_ceremony(self.obs)
+        return graduation_ceremony(self.obs, include_guests=include_guests is True)
 
     def obs_get_elective_group_courses(self, group_id: int) -> dict[str, Any]:
         from .obs_student_reads import group_courses

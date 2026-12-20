@@ -416,10 +416,16 @@ OBS_READ_TOOLS: list[dict[str, Any]] = [
         "title": "OBS Graduation Ceremony",
         "description": (
             "Read the graduation ceremony application in OBS: whether one is open, the application and "
-            "ticket windows, the student's attendance answer, the places and how many guests are "
-            "registered (names are not shown). Applying and adding guests are done on OBS itself."
+            "ticket windows, the student's attendance answer, the places (place_options carry the place_id "
+            "obs_add_ceremony_guest takes) and how many guests are registered. Guest names and guest_ids "
+            "are shown only with include_guests=true; set it only when the user asks for the guest list."
         ),
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "inputSchema": {"type": "object", "properties": {
+            "include_guests": {
+                "type": "boolean", "default": False,
+                "description": "List the guests with names and guest_id. Only when the user asks for the list.",
+            },
+        }, "additionalProperties": False},
     },
     {
         "name": "obs_get_elective_group_courses",
