@@ -42,6 +42,8 @@ MAIL_TOOL_NAMES = {
 # Switched off with NINOVA_MAIL_WRITES=0 and never offered by the remote server.
 MAIL_WRITE_TOOL_NAMES = {"mail_save_draft", "mail_send", "mail_update"}
 OBS_REGISTRATION_WRITE_TOOL_NAMES = {"obs_save_registration_draft"}
+# Write the student's CalDAV calendar; switched off with NINOVA_CALDAV_WRITES=0.
+CALDAV_WRITE_TOOL_NAMES = {"calendar_caldav_sync", "calendar_caldav_remove_all"}
 REMOTE_EXCLUDED_TOOLS = {
     "download_resource",
     "snapshot_page",
@@ -77,6 +79,8 @@ REMOTE_EXCLUDED_TOOLS = {
     "get_digest",
 }
 REMOTE_EXCLUDED_TOOLS |= MAIL_WRITE_TOOL_NAMES
+# Sends the CalDAV password and writes the student's calendar; local only.
+REMOTE_EXCLUDED_TOOLS |= CALDAV_WRITE_TOOL_NAMES | {"calendar_caldav_status"}
 REMOTE_TOOL_NAMES: list[str] = [
     name for name in LOCAL_TOOL_NAMES if name not in REMOTE_EXCLUDED_TOOLS
 ]
@@ -104,6 +108,11 @@ STATEFUL_TOOL_NAMES = {
 }
 STATEFUL_TOOL_NAMES |= SEAT_WATCH_STATEFUL_TOOL_NAMES
 STATEFUL_TOOL_NAMES |= MAIL_WRITE_TOOL_NAMES
+STATEFUL_TOOL_NAMES |= CALDAV_WRITE_TOOL_NAMES
 # Signs in to a third-party platform and counts against a daily search limit.
 STATEFUL_TOOL_NAMES.add("proquest_search")
 DESTRUCTIVE_TOOL_NAMES = {"submit_assignment", "obs_save_registration_draft", "mail_send", "mail_update"}
+# Annotated destructive too (a sync may delete its own events, remove_all
+# deletes all of them). Kept out of the set above, which remote.py treats as
+# its fixed never-remote list; REMOTE_EXCLUDED_TOOLS keeps these local.
+CALDAV_DESTRUCTIVE_TOOL_NAMES = set(CALDAV_WRITE_TOOL_NAMES)

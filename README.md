@@ -152,6 +152,7 @@ Listede olmayan bir asistan kullanıyorsan ve yerel (stdio) MCP sunucusu ekleyeb
 | `moodle` | Moodle dersleri. Fizik, kimya, matematik havuz belgeleri. Fizikte yoklama, kısa sınav ve sınav sonucu | Karma |
 | `portal` | Yemekhane, kampüs kartı, bildirimler, yardım talepleri | İTÜ |
 | `mail` | Tüm klasörlerde arama, yazışma ve ek okuma, taslak, gönderme, yanıtlama ve taşıma | İTÜ |
+| `calendar` | Sınav, quiz ve teslimleri webmail takvimine (CalDAV) yazma; iPhone takvimine bir kez eklenir | Webmail CalDAV |
 | `planning` | GANO simülasyonu, hedef ortalama, çakışma, ön şart ve dönem planı | Karma |
 | `public`, `campus` | Ders programı, boş kontenjan ve derslik, resmi ders denklikleri, sınav takvimi, rehber, mekik, takvim (.ics) | Yok |
 | `archive` | 2016'dan bugüne açılan dersler, hocalar, doluluk ve not dağılımları | Yok |

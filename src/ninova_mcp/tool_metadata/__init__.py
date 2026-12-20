@@ -35,6 +35,7 @@ from .archive import ARCHIVE_HISTORY_TOOLS
 from .gpa_simulation import GPA_SIMULATION_TOOLS
 from .export import EXPORT_TOOLS
 from .search import SEARCH_TOOLS
+from .caldav import CALDAV_TOOLS
 
 TOOL_GROUPS: tuple[list[dict[str, Any]], ...] = (
     CORE_TOOLS,
@@ -53,6 +54,7 @@ TOOL_GROUPS: tuple[list[dict[str, Any]], ...] = (
     GPA_SIMULATION_TOOLS,
     EXPORT_TOOLS,
     SEARCH_TOOLS,
+    CALDAV_TOOLS,
 )
 
 PUBLISH_ORDER: tuple[str, ...] = (

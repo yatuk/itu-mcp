@@ -17,6 +17,7 @@ from .public_resources import register_public_resources
 from .resources import RESOURCES
 from .server_info import SERVER_INSTRUCTIONS, SERVER_NAME, SERVER_VERSION
 from .tool_registry import (
+    CALDAV_DESTRUCTIVE_TOOL_NAMES,
     DESTRUCTIVE_TOOL_NAMES,
     LOCAL_TOOL_NAMES,
     OBS_REGISTRATION_WRITE_TOOL_NAMES,
@@ -116,7 +117,7 @@ def register_tools(
             annotations=ToolAnnotations(
                 title=meta.get("title"),
                 readOnlyHint=name not in STATEFUL_TOOL_NAMES,
-                destructiveHint=name in DESTRUCTIVE_TOOL_NAMES,
+                destructiveHint=name in DESTRUCTIVE_TOOL_NAMES or name in CALDAV_DESTRUCTIVE_TOOL_NAMES,
                 idempotentHint=name not in STATEFUL_TOOL_NAMES,
                 openWorldHint=True,
             ),

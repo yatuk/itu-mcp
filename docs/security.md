@@ -124,6 +124,19 @@ without elicitation relies on its own tool approval prompt, so do not set `mail_
 always allow there. `NINOVA_REQUIRE_ELICITATION=1` refuses to send without a dialog, and
 `NINOVA_MAIL_WRITES=0` switches writing off completely. The password is sent only to `smtp.itu.edu.tr`.
 
+### Writing the CalDAV calendar
+
+`calendar_caldav_sync` and `calendar_caldav_remove_all` send the CalDAV connection password
+(`NINOVA_CALDAV_PASSWORD`, or the keychain entry `caldav:<username>`) only over HTTPS with
+verified TLS to `webmail.itu.edu.tr`, or to a host the operator names in
+`NINOVA_CALDAV_EXTRA_HOSTS`, which an auto-discovered `.env` cannot set. Every redirect hop is
+checked against the same list. Both tools write only after a preview whose confirmation code
+is bound to the exact plan, plus the client's dialog when it has one. They update or delete
+only events whose UID has the itu-mcp form `itu-mcp-<40 hex>@itu-mcp` and that lie in the
+configured calendar collection, never the user's own events. `NINOVA_CALDAV_WRITES=0` turns
+every write off; the tools are local stdio only. XML answers with a document type
+declaration are refused before parsing.
+
 ### Other third-party services
 
 These hosts are fixed in the code and cannot be changed by configuration. None of them
