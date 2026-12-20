@@ -338,6 +338,33 @@ def _moodle_announcements(app: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     return {"course_count": len(courses)}, {"announcements": announcements}
 
 
+def _turkiye_iso(value: Any) -> str | None:
+    """An OBS time without a zone is Türkiye time; give it the +03:00 offset."""
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (moment if moment.tzinfo else moment.replace(tzinfo=TURKIYE)).isoformat()
+
+
+def _obs_announcements(app: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+    found = app.obs_get_announcements(limit=MAX_LIST).get("announcements") or []
+    announcements: dict[str, dict[str, Any]] = {}
+    for item in found:
+        if item.get("announcement_id") is None:
+            continue
+        text = str(item.get("summary") or "")
+        announcements[f"obs:{item['announcement_id']}"] = {
+            "source": "obs_announcements", "course": "OBS", "title": item.get("title"),
+            "announcement_id": item["announcement_id"], "published_at": _turkiye_iso(item.get("date")),
+            "updated_at": None, "hash": text_hash(text), "text": text[:MAX_STORED_TEXT],
+        }
+    return {"count": len(announcements)}, {"announcements": announcements}
+
+
 class _Partial(Exception):
     """A source that was read in part: its entries are kept only where they were read."""
 
@@ -513,6 +540,7 @@ def build_digest(
         "ninova": lambda: _ninova(app, days=days, refresh=refresh, include_past_terms=include_past_terms),
         "moodle_events": lambda: _moodle_events(app, days=days),
         "moodle_announcements": lambda: _moodle_announcements(app),
+        "obs_announcements": lambda: _obs_announcements(app),
         "obs_grades": lambda: _obs_grades(app),
         "attendance": lambda: _attendance(app),
     }

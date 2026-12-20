@@ -36,6 +36,7 @@ from .archive import ARCHIVE_HISTORY_TOOLS
 from .gpa_simulation import GPA_SIMULATION_TOOLS
 from .export import EXPORT_TOOLS
 from .search import SEARCH_TOOLS
+from .kovan import KOVAN_TOOLS
 
 TOOL_GROUPS: tuple[list[dict[str, Any]], ...] = (
     CORE_TOOLS,
@@ -55,6 +56,7 @@ TOOL_GROUPS: tuple[list[dict[str, Any]], ...] = (
     GPA_SIMULATION_TOOLS,
     EXPORT_TOOLS,
     SEARCH_TOOLS,
+    KOVAN_TOOLS,
 )
 
 PUBLISH_ORDER: tuple[str, ...] = (
@@ -121,6 +123,10 @@ PUBLISH_ORDER: tuple[str, ...] = (
     "obs_get_help_tickets",
     "get_help_ticket",
     "obs_get_cloud_quota",
+    "get_campus_events",
+    "portal_get_internship_announcements",
+    "portal_get_scholarships",
+    "portal_get_dorm_applications",
     "get_academic_calendar",
     "get_cafeteria_menu",
     "get_public_course_schedule",

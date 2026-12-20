@@ -91,6 +91,9 @@ TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
             "obs_get_internships",
             "obs_get_contacts",
             "obs_get_contact_types",
+            "obs_save_contact",
+            "obs_delete_contact",
+            "obs_sync_profile_photo",
             "obs_list_registered_courses",
             "obs_get_course_grades",
             "obs_get_attendance",
@@ -100,6 +103,14 @@ TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
             "obs_get_graduation_remaining",
             "obs_download_transcript",
             "get_personal_exam_calendar",
+            "obs_get_registration_history",
+            "obs_get_announcements",
+            "obs_get_course_surveys",
+            "obs_get_academic_calendar",
+            "obs_get_portal_status",
+            "obs_get_graduation_ceremony",
+            "obs_get_elective_group_courses",
+            "obs_download_microcredential",
         ),
     ),
     "registration": (
@@ -119,7 +130,6 @@ TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "ceremony": (
         "OBS graduation ceremony: attendance, stands, guests and guest tickets",
         (
-            "obs_get_graduation_ceremony",
             "obs_get_ceremony_guest_ticket",
             "obs_set_ceremony_attendance",
             "obs_add_ceremony_guest",
@@ -127,7 +137,8 @@ TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
         ),
     ),
     "portal": (
-        "Portal (login): campus card, cafeteria menu, notifications, help tickets, cloud and mail quota",
+        "Portal (login): campus card, cafeteria menu, notifications, help tickets, cloud and mail quota, "
+        "campus events, internships, scholarships, dorm",
         (
             "obs_get_campus_card",
             "get_cafeteria_menu",
@@ -135,6 +146,10 @@ TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
             "obs_get_help_tickets",
             "get_help_ticket",
             "obs_get_cloud_quota",
+            "get_campus_events",
+            "portal_get_internship_announcements",
+            "portal_get_scholarships",
+            "portal_get_dorm_applications",
         ),
     ),
     "planning": (
@@ -239,6 +254,22 @@ TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
             "archive_search_sections",
             "archive_exam_schedule",
             "archive_status",
+        ),
+    ),
+    "kovan": (
+        "İTÜ Kovan file cloud: list, search, read, download, quota, shares; upload, move, delete and links when enabled",
+        (
+            "kovan_list",
+            "kovan_search",
+            "kovan_get_quota",
+            "kovan_read_file",
+            "kovan_download",
+            "kovan_list_shares",
+            "kovan_upload",
+            "kovan_create_folder",
+            "kovan_move",
+            "kovan_delete",
+            "kovan_create_share_link",
         ),
     ),
     "mail": (

@@ -157,6 +157,7 @@ class ObsRecordToolsMixin:
         include_midterms: bool = True,
         include_letter: bool = True,
         include_raw: bool = False,
+        include_distribution: bool = False,
     ) -> dict[str, Any]:
         resolved_class = self._resolve_obs_class(
             class_id=class_id,
@@ -184,9 +185,30 @@ class ObsRecordToolsMixin:
             except ObsError as exc:
                 result["midterm_grades"] = None
                 result["errors"].append({"scope": "midterm_grades", "error": str(exc)})
+        if include_distribution:
+            self._add_class_distribution(result, resolved_class)
         if not include_raw:
             result[RAW_AVAILABLE_KEY] = RAW_UNREDUCED
         return result
+
+    def _add_class_distribution(self, result: dict[str, Any], resolved_class: dict[str, Any]) -> None:
+        """The class's own letter-grade distribution, which OBS keys by term id and CRN."""
+        from .obs_student_reads import class_grade_distribution
+
+        semester = resolved_class.get("semester")
+        crn = resolved_class.get("crn")
+        if not isinstance(semester, dict) or not crn:
+            result["class_distribution"] = None
+            result["errors"].append({
+                "scope": "class_distribution",
+                "error": "The distribution needs the course's term and CRN: pass course, not class_id.",
+            })
+            return
+        try:
+            result["class_distribution"] = class_grade_distribution(self.obs, semester["akademikDonemId"], crn)
+        except ObsError as exc:
+            result["class_distribution"] = None
+            result["errors"].append({"scope": "class_distribution", "error": str(exc)})
 
     def obs_get_attendance(
         self,
@@ -297,8 +319,10 @@ class ObsRecordToolsMixin:
                 meeting["title"] = name
 
     def obs_get_graduation_remaining(
-        self, program_id: int | None = None, include_raw: bool = False,
+        self, program_id: int | None = None, include_raw: bool = False, program: str | None = None,
     ) -> dict[str, Any]:
+        if program is not None:
+            return self._program_graduation_remaining(program, program_id, include_raw)
         pid = program_id if program_id is not None else self.obs.default_program_id()
         graduation = self.obs.get_graduation_remaining(pid)
         summary = summarize_graduation_plan(graduation)
@@ -319,6 +343,34 @@ class ObsRecordToolsMixin:
             "debts": reduce_obs(debts),
             RAW_AVAILABLE_KEY: raw_hint("graduation"),
         }
+
+    def _program_graduation_remaining(
+        self, program: str, program_id: int | None, include_raw: bool,
+    ) -> dict[str, Any]:
+        """'Mezuniyetime ne kaldı' of the primary or the secondary (double major, minor) program."""
+        from .obs_student_reads import program_graduation
+
+        choice = str(program).strip().lower()
+        payload = program_graduation(self.obs, choice)
+        graduation = payload.get("mezuniyetimeNeKaldiBilgi")
+        if not graduation:
+            return {
+                "program": choice,
+                "available": False,
+                "message": (
+                    "OBS has no secondary program (double major or minor) for this student."
+                    if choice == "secondary" else "OBS returned no graduation status for the primary program."
+                ),
+            }
+        summary = summarize_graduation_plan(payload)
+        result: dict[str, Any] = {"program": choice, "available": True}
+        if program_id is not None:
+            result["program_id"] = program_id
+        if include_raw:
+            return {**result, "summary": summary, "graduation": payload}
+        result["summary"] = {key: value for key, value in summary.items() if key not in _GRADUATION_STATIC_NOTES}
+        result[RAW_AVAILABLE_KEY] = raw_hint("graduation")
+        return result
 
     def obs_download_transcript(
         self,

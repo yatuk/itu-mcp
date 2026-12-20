@@ -123,6 +123,7 @@ only the groups you need. Each tool belongs to exactly one group:
 | `campus` | 5 | No login: shuttle, directory, buildings, sports hours, announcements |
 | `library` | 7 | Catalog search, availability, account, loans |
 | `archive` | 15 | Course archive: history, instructors, fill rates, grade distribution |
+| `kovan` | 11 | İTÜ Kovan file cloud: list, search, read, download, quota, shares; upload, folders, move, delete and public links (writes on by default, `NINOVA_KOVAN_WRITES=0` switches them off) |
 | `mail` | 5 | Read-only ITU Mail |
 
 ```bash
@@ -341,7 +342,10 @@ own routes such as `/Sinif/<id>.<id>/Notlar`, `/MesajPanosu`, `/Yoklama`, and
 - `get_course_sections` — the course routes exposed on the course home page.
 - `get_course_grades` — structured data from `Notlar`.
 - `get_course_message_board` — topics from `Mesaj Panosu`, optionally with thread details.
-- `get_course_attendance` — structured data from `Yoklama`.
+- `get_course_attendance` — structured data from `Yoklama`. The grid prints 0 both for an absence
+  and for a session nobody has entered, so each week carries `not_entered`: true for a week that
+  has not started, for the run of weeks without any 1 at the end of the grid, and for a week the
+  page itself labels as not entered. Such weeks are never absences.
 - `get_course_remote_learning` — structured data from `Uzaktan Eğitim`.
 - `get_course_overview` — combined live or tracked overview of a course (`include_assignment_details` default false).
 - `get_dashboard_announcements` — announcements from `/Kampus?1/Duyurular`.
@@ -355,7 +359,10 @@ own routes such as `/Sinif/<id>.<id>/Notlar`, `/MesajPanosu`, `/Yoklama`, and
   stored class info names an older term than the newest tracked course (old internship classes)
   are left out and listed in `excluded_past_term_courses`; `include_past_terms=true` keeps them.
   `sync_all_courses` skips rereading those courses the same way (`skipped_past_term_courses`).
-  A course whose term is unknown, for example on its first sync, is always read.
+  When OBS can be read, a class whose CRN and code are both missing from this term's registered
+  courses is skipped as well, from the first sync on (`signal: "obs_registration"`,
+  `obs_registration_check`); such a class is also left out of the deadlines. When OBS cannot be
+  read, a course whose term is unknown, for example on its first sync, is always read.
 - `get_digest(since, days, refresh, include_mail, include_past_terms)`: one call instead of about
   18. `changes` comes first and lists what changed since the previous digest: new grades (Ninova,
   OBS letter and midterm, physics pool), new and edited announcements (Ninova and Moodle, edits
@@ -543,6 +550,7 @@ whatever the variables say.
 | `NINOVA_OBS_REGISTRATION_WRITES` | off for saving, on for deleting | `obs_save_registration_draft` needs `=1`. `obs_delete_registration_draft` works unless `=0`. |
 | `NINOVA_OBS_REGISTRATION_SUBMIT` | off | `obs_submit_course_registration` (real add/drop) needs `=1`. |
 | `NINOVA_OBS_CEREMONY_WRITES` | on | `obs_set_ceremony_attendance`, `obs_add_ceremony_guest`, `obs_delete_ceremony_guest`; `=0` switches them off. |
+| `NINOVA_OBS_PROFILE_WRITES` | on | `obs_save_contact`, `obs_delete_contact`, `obs_sync_profile_photo`; `=0` switches them off. |
 
 The switches accept `1/true/yes/on` and `0/false/no/off`, except the two opt-ins
 (`NINOVA_OBS_REGISTRATION_WRITES` for saving, `NINOVA_OBS_REGISTRATION_SUBMIT`), which need
@@ -560,17 +568,56 @@ result must not be resent before the user checks OBS.
 - `obs_delete_registration_draft`: deletes the whole saved draft of the active term. It does not
   register or drop courses.
 - `obs_submit_course_registration`: really registers (`add_crns`) and drops (`drop_crns`) courses,
-  up to 12 each. The result has OBS's answer per CRN and a readback of the registered course list.
+  up to 12 each. It sends exactly what OBS's add/drop page sends (`{"ECRN": [...], "SCRN": [...]}`)
+  and takes the term and the add/drop permissions from the same registration time check. The
+  result has OBS's answer per CRN and a readback of the registered course list.
 - `obs_set_ceremony_attendance`, `obs_add_ceremony_guest`, `obs_delete_ceremony_guest`: only while
   OBS accepts ceremony applications. Guest names go only to OBS and are not logged.
+- `obs_save_contact` adds a contact entry or changes one (`contact_id`), `obs_delete_contact` removes
+  one. Values are checked the way the OBS page checks them (digits for phones, e-mail and web
+  address patterns) and go only to OBS.
+- `obs_sync_profile_photo`: the profile page's "update photo" button; OBS fetches the photo again
+  from İTÜ's records. Nothing is uploaded.
 
 Reads that need no switch: `obs_recheck_registration_draft` (reruns OBS's check on the saved
 draft; it does not change its CRNs), `obs_get_registration_draft_crns`, `obs_get_contact_types`,
-`obs_get_graduation_ceremony` and `obs_get_ceremony_guest_ticket`.
+`obs_get_graduation_ceremony` (guest names only with `include_guests=true`) and
+`obs_get_ceremony_guest_ticket`.
 
-Not implemented: editing and deleting contact information (`IletisimBilgisiDuzenle`,
-`IletisimBilgisiSil`) and `FotografSync`. The OBS pages that call them were not available to
-confirm the exact request.
+### İTÜ Kovan file cloud
+
+The `kovan` toolset reads and changes the student's files on `kovan.itu.edu.tr`, the
+university's ownCloud/Nextcloud-style file cloud (version 11.1.0). It signs in with HTTP Basic
+authentication: the İTÜ username (the part of `NINOVA_USERNAME` before `@`) and
+`NINOVA_PASSWORD`. WebDAV paths use the account id from the OCS `cloud/user` endpoint, which
+is not the username; it is looked up once per session. Paths are always inside the student's
+own files; `..`, `.`, backslashes, URLs and control characters are refused before any request.
+All Kovan tools stay on the local stdio server; the remote HTTP server never offers them.
+
+Reading:
+
+- `kovan_list`: a folder's items (name, path, type, size, modified, etag), or one item with `depth=0`.
+- `kovan_search`: names containing a text. Kovan answers WebDAV SEARCH with 501, so folders are
+  walked with Depth 1 PROPFIND requests, at most 60 folders, 8 levels and 50 results.
+- `kovan_get_quota`: used and free space. A negative free value from the server means unknown.
+- `kovan_read_file`: the text of a PDF, DOCX, PPTX or text file up to 25 MiB, read in memory.
+- `kovan_download`: saves a file under `downloads/kovan` in the state directory, with the same
+  name rules as `download_resource`.
+- `kovan_list_shares`: the student's shares. Link passwords (and their hashes) are never returned.
+
+Writing. On by default, like mail; `NINOVA_KOVAN_WRITES=0` switches all five off:
+
+- `kovan_upload`: one local file, up to 100 MiB. Hidden files, key files and executables are
+  refused, as for mail attachments. An existing file is replaced only with `overwrite=true`.
+- `kovan_create_folder`, `kovan_move` (also renames; never replaces an existing item).
+- `kovan_delete`: Kovan moves the item to its trash bin, where it can be restored from the web page.
+- `kovan_create_share_link`: a public read-only link. Anyone who has the link can open the item
+  until it expires (7 days by default, at most 90), optionally with a password.
+
+Each write first returns a preview and a `confirmation_code`; only a second call with
+`confirm=true` and that code acts, after the client's confirmation dialog when it has one.
+Writes are sent once and never retried; a connection lost during one is reported as
+`uncertain`. Reads (GET, PROPFIND) are retried after a network or gateway error.
 
 ### Mail reading scope
 
@@ -627,6 +674,43 @@ the published tool set.
 - `obs_download_transcript`: save transcript PDF under the downloads directory (`obs/` by
   default); it writes to disk, so like `download_resource`/`snapshot_page` it is not exposed
   by the remote HTTP transport
+
+#### More OBS student pages
+
+These read the remaining student endpoints of the OBS SPA (all `GET`; paths taken from the
+SPA's own JavaScript). Free text OBS sends is marked untrusted.
+
+- `obs_get_registration_history(limit?, include_time_check?)` — add/drop request history
+  (`Sinif/DersKayitIstekleri`), newest first; per CRN `ok`, and for a refused CRN the OBS
+  `result_code` with its meaning. The student's identity number is never returned.
+  `include_time_check` adds `Takvim/KayitZamaniKontrolu` as OBS sends it.
+- `obs_get_announcements(announcement_id?, english?, limit?)` — OBS's own notices
+  (`Duyuru/Liste/{tr-tr|en-US}/duyuru`, `Duyuru/Detay/{id}`), HTML turned into text.
+  `get_digest` also reads them as the `obs_announcements` source.
+- `obs_get_course_surveys(semester?, course?)` — course evaluation survey links of a term
+  (`sinif/SinifAnketBilgileri/{termId}`) joined to the registered courses by CRN. OBS does not
+  say whether a survey was already filled in.
+- `obs_get_academic_calendar(calendar_type?, semester?)` — the signed-in calendar
+  (`Takvim/AkademikTakvimTipiListesi`, `Takvim/DonemListesi/{typeId}`,
+  `Takvim/AkademikTakvimDetay/{termId}`).
+- `obs_get_portal_status()` — OBS menus closed right now (`KapaliMenuListesi`) with the tool
+  that reads the same data, extra process links (`SurecYonetimiYetkiKontrol`) and the
+  student's roles from `OgrenciYetkiListesi` (role and program level only; no numbers or ids).
+- `obs_get_graduation_ceremony()` — ceremony application window, attendance answer, places and
+  guest count (`MezuniyetToreni/BasvuruDonemi`, `KatilimDurumu`, `MekanListesi`,
+  `MisafirListesi`); guest names and tickets are not returned.
+- `obs_get_elective_group_courses(group_id)` — courses of an elective group (`GrupDersBilgi/{id}`),
+  a plain read unlike `obs_get_elective_group`.
+- `obs_download_microcredential(output_dir?)` — saves `Belgeler/MikroKrediOnizleme` as a PDF,
+  like the transcript tool (local only).
+- `obs_get_graduation_remaining(program="primary"|"secondary")` reads
+  `BirincilMezuniyetimeNeKaldi` / `IkincilMezuniyetimeNeKaldi` (double major, minor), and
+  `obs_get_course_grades(include_distribution=true)` adds `Sinif/SinifNotDagilimi/{termId}/{crn}`.
+
+Not exposed: `OgrenciFotograf` and `FotografSync` (photo bytes; the sync call changes state),
+`MezuniyetToreni/MisafirBilet/{id}` (a guest's ticket), `Iletisim/IletisimTipleri/` (only the
+contact-type list for the edit form), and the draft endpoints `DersKayitTaslak/TaslakKontrol`,
+`TaslakSil` (GET, but they act on the draft) and `KayitliTaslakCRNListesi`.
 
 ### Combined views
 
@@ -710,7 +794,33 @@ with no mark yet is `not_entered`, never an absence. A sample is in
   month/day/year (checked against a live ticket). Timestamps use the source's local
   time without assuming a timezone. Detail reads share the course-cache TTL
   (60 seconds by default).
-- `obs_get_cloud_quota`
+- `obs_get_cloud_quota(include_accounts=false)`: mail and cloud storage quota. With
+  `include_accounts=true` the Portal account widget (`GetUserAccountInfo`) is read too and
+  `accounts` says whether the Kovan and Skype accounts are active.
+- `get_campus_events(event_id, limit=10)`: the campus events the Portal lists
+  (`GetEtkinlik`, about ten). `listed_date` is the date the Portal prints next to an event,
+  which for some events is the publication date. With `event_id` the tool reads that
+  event's page on `etkinlik.itu.edu.tr` instead: `start` and `end` (ISO, UTC+3), place,
+  category and description. That site is public: the request uses a fresh session with
+  no cookies, only HTTPS on that one host is allowed, and every redirect is checked.
+- `portal_get_internship_announcements(sections)`: the Portal internship pages, read as
+  HTML (ASP.NET pages, no JSON service). `announcements` (staj-duyuru.aspx) lists the
+  faculty's announcements from the `.doc-detail` data attributes; `info`
+  (staj-bilgileri.aspx) lists each internship with company, type, scope, days, dates,
+  status, validity and its documents (`done`, `uploaded_at`, `upload_open`, upload
+  window); `rules` (staj-esaslari.aspx) gives each active program's rules and
+  `rules_entered=false` when none are in the system. A section that fails is reported
+  with `status: "unavailable"` and the others are still returned. Nothing is uploaded,
+  downloaded or posted.
+- `portal_get_scholarships()`: scholarship applications (burs-islemleri/) and the
+  scholarships registered in the system (aktif-burslar.aspx). Rows are keyed `faculty`,
+  `stage`, `status`, `date` and `name`, `faculty`, `start_date`, `duration`, `amount`.
+  The page's own "no records" line is returned as `empty_message`, its alert boxes
+  (such as the application deadline) as `notices`.
+- `portal_get_dorm_applications()`: dorm assignment history (/apps/yurt/) and the dorm
+  application history page. Columns of a non-empty table were not seen on a live
+  account, so rows are keyed by a slug of each header. When the history page carries
+  neither a table nor a message, `empty_message` says so.
 - `obs_simulate_cumulative_gpa(projected_grades, default_grade, extra_courses, semester)`: projects the cumulative GPA from the student's own record; a retake replaces the earlier grade; read-only estimate
 - `obs_calculate_gpa(projected_grades)` — projected values override existing grades
 - `calculate_target_gpa` — aggregate target-GPA estimate without reading OBS
@@ -729,7 +839,14 @@ with no mark yet is `not_entered`, never an absence. A sample is in
   lists for DD, DC, CC, CB, BB, BA and AA the score needed on every open assessment under
   both methods (`reachable`, `already_secured` or `not_reachable`). Only per-assessment
   statistics are published, so the class mean and deviation of the total are estimated
-  from the graded components unless given; `class_statistics.source` says which
+  from the graded components unless given; `class_statistics.source` says which.
+  For the open part the estimate uses the exam-like components (midterm, final, quiz)
+  when any is graded, since a project with a near-100 class mean would make the class
+  look stronger on the exams still to come; project or homework means apply only to open
+  items of the same kind (`class_statistics.method`, `open_part`, `assumption`). The
+  estimated mean is a range, ± the larger of 5 points and the gap to the all-component
+  estimate, so every `final_needed` entry also has `score_needed_low` and
+  `score_needed_high`. `note_tr` says the same in short Turkish for the student
 - `check_course_conflicts` — scans one or more department codes
 - `get_personal_exam_calendar` — authenticated student's official final calendar
 

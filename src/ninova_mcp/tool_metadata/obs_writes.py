@@ -77,23 +77,13 @@ OBS_WRITE_TOOLS: list[dict[str, Any]] = [
     {
         "name": "obs_get_contact_types",
         "title": "OBS Contact Types",
-        "description": "Read the contact information types OBS offers (phone, e-mail, address kinds).",
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
-    },
-    {
-        "name": "obs_get_graduation_ceremony",
-        "title": "OBS Graduation Ceremony",
-        "description": (
-            "Read the graduation ceremony state from OBS: application period (whether applications and "
-            "tickets are open), the student's attendance choice, the stand (place) list and the registered "
-            "guests with their guest_id. A section that OBS does not serve is null and listed in errors."
-        ),
+        "description": "Read the contact information types OBS offers (iletisimTipiList: id, group and type keys and names). obs_save_contact takes one of these ids.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
         "name": "obs_get_ceremony_guest_ticket",
         "title": "OBS Ceremony Guest Ticket",
-        "description": "Read one ceremony guest's ticket (with its QR image) by guest_id from obs_get_graduation_ceremony.",
+        "description": "Read one ceremony guest's ticket (with its QR image) by guest_id from obs_get_graduation_ceremony with include_guests=true.",
         "inputSchema": {"type": "object", "properties": {
             "guest_id": {"type": "integer", "minimum": 1},
         }, "required": ["guest_id"], "additionalProperties": False},
@@ -115,7 +105,7 @@ OBS_WRITE_TOOLS: list[dict[str, Any]] = [
         "title": "OBS Add Ceremony Guest",
         "description": (
             "Register a graduation ceremony guest in OBS with first and last name and a stand (place_id from "
-            "obs_get_graduation_ceremony). The names go only to OBS and are not logged. Only while OBS "
+            "obs_get_graduation_ceremony place_options). The names go only to OBS and are not logged. Only while OBS "
             "accepts applications. On by default; the operator switches it off with NINOVA_OBS_CEREMONY_WRITES=0." + _TWO_STEP
         ),
         "inputSchema": {"type": "object", "properties": {
@@ -129,11 +119,53 @@ OBS_WRITE_TOOLS: list[dict[str, Any]] = [
         "name": "obs_delete_ceremony_guest",
         "title": "OBS Delete Ceremony Guest",
         "description": (
-            "Remove a graduation ceremony guest (guest_id from obs_get_graduation_ceremony) in OBS. Only while "
+            "Remove a graduation ceremony guest (guest_id from obs_get_graduation_ceremony with include_guests=true) in OBS. Only while "
             "OBS accepts applications. On by default; the operator switches it off with NINOVA_OBS_CEREMONY_WRITES=0." + _TWO_STEP
         ),
         "inputSchema": {"type": "object", "properties": {
             "guest_id": {"type": "integer", "minimum": 1}, "confirm": _CONFIRM, "confirmation_code": _CODE,
         }, "required": ["guest_id"], "additionalProperties": False},
+    },
+    {
+        "name": "obs_save_contact",
+        "title": "OBS Save Contact Information",
+        "description": (
+            "Add a contact entry (phone, e-mail, address, web) to the OBS profile, or change one when "
+            "contact_id is given (from obs_get_contacts). contact_type_id comes from obs_get_contact_types. "
+            "Phone numbers must be digits only; e-mail and web addresses are checked like on the OBS page. "
+            "The value goes only to OBS and is not logged. On by default; the operator switches it off with "
+            "NINOVA_OBS_PROFILE_WRITES=0." + _TWO_STEP
+        ),
+        "inputSchema": {"type": "object", "properties": {
+            "contact_type_id": {"type": "integer", "minimum": 1},
+            "value": {"type": "string", "minLength": 1, "maxLength": 200},
+            "primary": {"type": "boolean", "default": False, "description": "Mark as the primary entry of its kind."},
+            "contact_id": {"type": "integer", "minimum": 1, "description": "Existing entry to change; omit to add."},
+            "confirm": _CONFIRM, "confirmation_code": _CODE,
+        }, "required": ["contact_type_id", "value"], "additionalProperties": False},
+    },
+    {
+        "name": "obs_delete_contact",
+        "title": "OBS Delete Contact Information",
+        "description": (
+            "Delete one contact entry (contact_id from obs_get_contacts) from the OBS profile. On by default; "
+            "the operator switches it off with NINOVA_OBS_PROFILE_WRITES=0." + _TWO_STEP
+        ),
+        "inputSchema": {"type": "object", "properties": {
+            "contact_id": {"type": "integer", "minimum": 1}, "confirm": _CONFIRM, "confirmation_code": _CODE,
+        }, "required": ["contact_id"], "additionalProperties": False},
+    },
+    {
+        "name": "obs_sync_profile_photo",
+        "title": "OBS Update Profile Photo",
+        "description": (
+            "Ask OBS to fetch the student's photo again from İTÜ's central records (the 'update photo' button "
+            "on the OBS profile page). Nothing is uploaded. The readback can only show that a photo is readable "
+            "afterwards. On by default; the operator switches it off with NINOVA_OBS_PROFILE_WRITES=0."
+            + _TWO_STEP
+        ),
+        "inputSchema": {"type": "object", "properties": {
+            "confirm": _CONFIRM, "confirmation_code": _CODE,
+        }, "additionalProperties": False},
     },
 ]

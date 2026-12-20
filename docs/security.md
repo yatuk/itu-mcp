@@ -124,6 +124,18 @@ without elicitation relies on its own tool approval prompt, so do not set `mail_
 always allow there. `NINOVA_REQUIRE_ELICITATION=1` refuses to send without a dialog, and
 `NINOVA_MAIL_WRITES=0` switches writing off completely. The password is sent only to `smtp.itu.edu.tr`.
 
+### İTÜ Kovan
+
+`kovan.itu.edu.tr` is an old ownCloud/Nextcloud-style server (11.1.0, past its vendor's
+support). It takes the İTÜ password with HTTP Basic authentication, so the password is sent
+on every request; it goes only to that one host, over HTTPS with a verified certificate, and
+every redirect hop is checked against the host. Remote paths cannot leave the student's own
+files. The write tools (upload, new folder, move, delete to the trash bin, public links) are on
+by default like mail writing, each needs a preview and a code bound to the exact change, and
+`NINOVA_KOVAN_WRITES=0` switches them off. A public link makes the item reachable by anyone who
+has it, so do not set `kovan_create_share_link` to always allow. No Kovan tool is served by the
+remote HTTP server.
+
 ### Other third-party services
 
 These hosts are fixed in the code and cannot be changed by configuration. None of them
@@ -251,7 +263,9 @@ holds. The transport is therefore closed by default
   unavailable on the current Sirsi platform and fail before any account request.
 - `obs_submit_course_registration` really registers for and drops courses through
   `/api/ders-kayit/v21`. It is off unless `NINOVA_OBS_REGISTRATION_SUBMIT=1`, a switch of its own
-  that is separate from the draft switch and that a discovered `.env` cannot set. The preview lists
+  that is separate from the draft switch and that a discovered `.env` cannot set. The request body
+  (`ECRN`/`SCRN`) and the reading of the answer (HTTP 200 with per-CRN result lists) follow OBS's own
+  add/drop page. The preview lists
   the current registered CRNs and the exact CRNs to add and drop, and its confirmation code is
   bound to those three lists. The POST is sent once with no redirect, retry or authentication
   replay; the outcome comes from OBS's per-CRN answer and a fresh read of the registered course
@@ -267,8 +281,13 @@ holds. The transport is therefore closed by default
   OBS does not accept applications. Guest names typed by the user go only to OBS; they are not
   logged or stored locally. Same two steps, single request and readback of the guest list or
   attendance state.
+- `obs_save_contact`, `obs_delete_contact` and `obs_sync_profile_photo` change the OBS profile. They
+  are on by default and switched off with `NINOVA_OBS_PROFILE_WRITES=0` (a discovered `.env` may set
+  `0`, never `1`). Contact values are checked like on the OBS page, go only to OBS and are not
+  logged. Same two steps, single request and readback of the contact list; for the photo sync the
+  readback can only show that a photo is readable afterwards.
 - All of these OBS writes are annotated non-read-only, the deleting and submitting ones (and the
-  attendance change, which overwrites the earlier answer) as destructive, and none is served by
+  attendance change and the profile writes, which overwrite earlier data) as destructive, and none is served by
   the remote HTTP transport. Their confirmation codes are HMACs keyed with a secret held only by
   the running server process, so a model cannot produce one without a preview.
 - `obs_recheck_registration_draft` asks OBS to rerun the check on the saved draft. It changes no

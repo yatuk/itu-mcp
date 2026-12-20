@@ -51,9 +51,36 @@ OBS_CEREMONY_WRITE_TOOL_NAMES = {
     "obs_add_ceremony_guest",
     "obs_delete_ceremony_guest",
 }
-# Every tool that writes to the OBS account. Each has its own operator opt-in,
+OBS_PROFILE_WRITE_TOOL_NAMES = {
+    "obs_save_contact",
+    "obs_delete_contact",
+    "obs_sync_profile_photo",
+}
+# Every tool that writes to the OBS account. Each has its own operator switch,
 # and none is ever served by the remote HTTP transport.
-OBS_WRITE_TOOL_NAMES = OBS_REGISTRATION_WRITE_TOOL_NAMES | OBS_CEREMONY_WRITE_TOOL_NAMES
+OBS_WRITE_TOOL_NAMES = (
+    OBS_REGISTRATION_WRITE_TOOL_NAMES | OBS_CEREMONY_WRITE_TOOL_NAMES | OBS_PROFILE_WRITE_TOOL_NAMES
+)
+OBS_REGISTRATION_WRITE_TOOL_NAMES = {"obs_save_registration_draft"}
+KOVAN_READ_TOOL_NAMES = {
+    "kovan_list",
+    "kovan_search",
+    "kovan_get_quota",
+    "kovan_read_file",
+    "kovan_download",
+    "kovan_list_shares",
+}
+# Switched off with NINOVA_KOVAN_WRITES=0 and never offered by the remote server.
+KOVAN_WRITE_TOOL_NAMES = {
+    "kovan_upload",
+    "kovan_create_folder",
+    "kovan_move",
+    "kovan_delete",
+    "kovan_create_share_link",
+}
+# Delete, replace or publish files. Kept out of DESTRUCTIVE_TOOL_NAMES so that
+# set keeps naming the Ninova/OBS/mail writes; the registration annotates both.
+KOVAN_DESTRUCTIVE_TOOL_NAMES = {"kovan_upload", "kovan_delete", "kovan_create_share_link"}
 REMOTE_EXCLUDED_TOOLS = {
     "download_resource",
     "snapshot_page",
@@ -80,6 +107,7 @@ REMOTE_EXCLUDED_TOOLS = {
     # download_resource/snapshot_page above — belongs in the same exclusion
     # for the same reason.
     "obs_download_transcript",
+    "obs_download_microcredential",
     # Changes the student's saved registration draft. Like submit_assignment
     # it stays on the local stdio transport, whatever the opt-in flag says.
     "obs_save_registration_draft",
@@ -90,6 +118,9 @@ REMOTE_EXCLUDED_TOOLS = {
 }
 REMOTE_EXCLUDED_TOOLS |= MAIL_WRITE_TOOL_NAMES
 REMOTE_EXCLUDED_TOOLS |= OBS_WRITE_TOOL_NAMES
+# Kovan uses the student's password over Basic auth and holds personal files:
+# local stdio only, reads included.
+REMOTE_EXCLUDED_TOOLS |= KOVAN_READ_TOOL_NAMES | KOVAN_WRITE_TOOL_NAMES
 REMOTE_TOOL_NAMES: list[str] = [
     name for name in LOCAL_TOOL_NAMES if name not in REMOTE_EXCLUDED_TOOLS
 ]
@@ -101,6 +132,7 @@ STATEFUL_TOOL_NAMES = {
     "download_resource",
     "snapshot_page",
     "obs_download_transcript",
+    "obs_download_microcredential",
     "submit_assignment",
     "library_renew_loan",
     "library_reserve_item",
@@ -121,6 +153,9 @@ STATEFUL_TOOL_NAMES |= OBS_WRITE_TOOL_NAMES
 # Reruns the eligibility check on the saved draft: OBS stores new verdicts and
 # counts it against the same quota as the CRN checker.
 STATEFUL_TOOL_NAMES.add("obs_recheck_registration_draft")
+STATEFUL_TOOL_NAMES |= KOVAN_WRITE_TOOL_NAMES
+# Creates a new local file on every call, like download_resource.
+STATEFUL_TOOL_NAMES.add("kovan_download")
 # Signs in to a third-party platform and counts against a daily search limit.
 STATEFUL_TOOL_NAMES.add("proquest_search")
 DESTRUCTIVE_TOOL_NAMES = {
@@ -128,4 +163,6 @@ DESTRUCTIVE_TOOL_NAMES = {
     "obs_delete_registration_draft", "obs_submit_course_registration", "obs_delete_ceremony_guest",
     # Overwrites the earlier attendance answer.
     "obs_set_ceremony_attendance",
+    # Delete or overwrite profile data.
+    "obs_delete_contact", "obs_save_contact", "obs_sync_profile_photo",
 }

@@ -14,6 +14,7 @@ from .app_campus import CampusToolsMixin
 from .app_core import SessionToolsMixin
 from .app_export import TableExportToolsMixin
 from .app_files import PageFileToolsMixin
+from .app_kovan import KovanToolsMixin
 from .app_gpa_simulation import GpaSimulationToolsMixin
 from .grades_overview import GradesOverviewToolsMixin
 from .hocametre import HocametreToolsMixin
@@ -22,6 +23,7 @@ from .app_mail import MailToolsMixin
 from .app_ninova import NinovaCourseToolsMixin
 from .app_obs import ObsRecordToolsMixin
 from .app_obs_writes import ObsWriteToolsMixin
+from .app_obs_reads import ObsReadToolsMixin
 from .app_overview import OverviewToolsMixin
 from .app_planning import PlanningToolsMixin
 from .app_portal import PortalToolsMixin
@@ -42,10 +44,12 @@ class NinovaMcpApp(
     AppBase,
     SessionToolsMixin,
     MailToolsMixin,
+    KovanToolsMixin,
     NinovaCourseToolsMixin,
     TrackingToolsMixin,
     PageFileToolsMixin,
     ObsRecordToolsMixin,
+    ObsReadToolsMixin,
     RegistrationToolsMixin,
     ObsWriteToolsMixin,
     PortalToolsMixin,

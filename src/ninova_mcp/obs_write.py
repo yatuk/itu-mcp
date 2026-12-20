@@ -6,7 +6,8 @@ Every write here follows the same contract:
    registration (add/drop) is off unless ``NINOVA_OBS_REGISTRATION_SUBMIT=1``.
    The others are on by default, like mail writes, and are switched off with
    ``0`` (``NINOVA_OBS_REGISTRATION_WRITES=0`` for draft delete,
-   ``NINOVA_OBS_CEREMONY_WRITES=0`` for the ceremony).
+   ``NINOVA_OBS_CEREMONY_WRITES=0`` for the ceremony,
+   ``NINOVA_OBS_PROFILE_WRITES=0`` for contact information and the photo).
 2. The first call reads the current state and returns a preview with a
    ``confirmation_code``. The code is an HMAC over the action, its arguments
    and the state it was computed from, keyed with a secret that lives only in
@@ -19,7 +20,7 @@ Every write here follows the same contract:
 5. The result is reconciled with a fresh read. A readback that does not
    confirm the change is reported as ``uncertain``.
 
-Personal data typed by the user (ceremony guest names) goes only to OBS. It is
+Personal data typed by the user (ceremony guest names, contact values) goes only to OBS. It is
 never written to a log or to local state.
 """
 from __future__ import annotations
@@ -44,14 +45,22 @@ from .registration_draft import DRAFT_PATH, normalize_crns
 REGISTRATION_WRITES_ENV = "NINOVA_OBS_REGISTRATION_WRITES"
 REGISTRATION_SUBMIT_ENV = "NINOVA_OBS_REGISTRATION_SUBMIT"
 CEREMONY_WRITES_ENV = "NINOVA_OBS_CEREMONY_WRITES"
+PROFILE_WRITES_ENV = "NINOVA_OBS_PROFILE_WRITES"
 
 OBS_HOST = "https://obs.itu.edu.tr"
 DELETE_DRAFT_PATH = DRAFT_PATH + "TaslakSil/"
 SUBMIT_PATH = "/api/ders-kayit/v21"
+REGISTRATION_TIME_PATH = "/api/ogrenci/Takvim/KayitZamaniKontrolu"
 CEREMONY_PATH = "/api/ogrenci/MezuniyetToreni/"
 ATTENDANCE_PATH = CEREMONY_PATH + "KatilimBildir"
 ADD_GUEST_PATH = CEREMONY_PATH + "MisafirEkle"
 DELETE_GUEST_PATH = CEREMONY_PATH + "MisafirSil"
+CONTACTS_PATH = "/api/ogrenci/IletisimBilgileri"
+CONTACT_TYPES_PATH = "/api/ogrenci/Iletisim/IletisimTipleri/"
+SAVE_CONTACT_PATH = "/api/ogrenci/Iletisim/IletisimBilgisiDuzenle"
+DELETE_CONTACT_PATH = "/api/ogrenci/Iletisim/IletisimBilgisiSil"
+PHOTO_SYNC_PATH = "/api/ogrenci/FotografSync"
+PHOTO_PATH = "/api/ogrenci/OgrenciFotograf"
 
 # (method, exact path pattern). Nothing else can be written through send_once.
 _ALLOWED_WRITES: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -61,6 +70,10 @@ _ALLOWED_WRITES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("POST", re.compile(re.escape(ATTENDANCE_PATH))),
     ("POST", re.compile(re.escape(ADD_GUEST_PATH))),
     ("POST", re.compile(re.escape(DELETE_GUEST_PATH))),
+    ("POST", re.compile(re.escape(SAVE_CONTACT_PATH))),
+    ("POST", re.compile(re.escape(DELETE_CONTACT_PATH))),
+    # The profile page's "update photo" button: a GET that pulls the photo again.
+    ("GET", re.compile(re.escape(PHOTO_SYNC_PATH))),
 )
 
 MAX_CRNS_PER_SIDE = 12
@@ -98,10 +111,16 @@ def _result_code(value: Any) -> str | None:
     return value if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,80}", value) else None
 
 
-def send_once(obs: Any, method: str, path: str, payload: dict[str, Any] | None) -> dict[str, Any]:
+def send_once(
+    obs: Any, method: str, path: str, payload: dict[str, Any] | None,
+    *, result_lists: tuple[str, ...] = (),
+) -> dict[str, Any]:
     """Send one allowed write and classify the answer; never retried.
 
-    Returns ``status`` acknowledged / rejected / uncertain. The decoded body is
+    Returns ``status`` acknowledged / rejected / uncertain. ``result_lists``
+    names per-item result lists that make a body without ``statusCode`` a
+    recognised answer (the add/drop endpoint answers that way; the SPA only
+    checks HTTP 200 and the lists). The decoded body is
     kept under ``_data`` for the caller to read per-item results; callers pop
     it before returning.
     """
@@ -137,6 +156,10 @@ def send_once(obs: Any, method: str, path: str, payload: dict[str, Any] | None) 
                 data = response.json()
             except (ValueError, requests.RequestException):
                 return {"status": "uncertain", "reason": "unrecognized_response", "http_status": status}
+            if (isinstance(data, dict) and type(data.get("statusCode")) is not int and result_lists
+                    and all(isinstance(data.get(key), list) for key in result_lists)):
+                return {"status": "acknowledged", "http_status": status, "status_code": None,
+                        "result_code": None, "_data": data}
             if not isinstance(data, dict) or type(data.get("statusCode")) is not int:
                 return {"status": "uncertain", "reason": "unrecognized_response", "http_status": status}
             return {
@@ -286,8 +309,9 @@ def _per_crn(items: Any) -> dict[str, dict[str, Any]]:
     for item in items:
         if isinstance(item, dict) and re.fullmatch(r"[0-9]{4,5}", str(item.get("crn") or "")):
             code = item.get("statusCode")
+            # The add/drop page shows statusCode 1 as a failure and any other code as success.
             result[str(item["crn"])] = {
-                "accepted": True if code == 0 else False if code == 1 else None,
+                "accepted": False if code == 1 else True if type(code) is int else None,
                 "result_code": _result_code(item.get("resultCode")),
             }
     return result
@@ -303,16 +327,24 @@ def submit_course_registration(
         raise ObsError("Give at least one CRN to add or drop. Nothing was sent.")
     if set(add) & set(drop):
         raise ObsError("A CRN cannot be added and dropped in the same request. Nothing was sent.")
-    semester = obs.resolve_semester(None)
+    from .registration_draft import require_success
+
+    # The add/drop page takes its term and permissions from this check.
+    window = require_success(obs.api_get(REGISTRATION_TIME_PATH), "registration time check")
+    semester = window.get("kayitZamanKontrolResult")
     semester_id = semester.get("akademikDonemId") if isinstance(semester, dict) else None
     if semester_id is None:
-        raise ObsError("OBS did not identify the current term. Nothing was sent.")
+        raise ObsError("OBS did not identify the registration term. Nothing was sent.")
+    if add and semester.get("ogrenciSinifaKayitOlabilir") is not True:
+        raise ObsError("OBS does not allow adding courses now. Nothing was sent.")
+    if drop and semester.get("ogrenciSiniftanAyrilabilir") is not True:
+        raise ObsError("OBS does not allow dropping courses now. Nothing was sent.")
     before = _registered_crns(obs, semester_id)
     if before is None:
         raise ObsError("The registered course list could not be read, so nothing is submitted.")
     current = sorted(before)
     preview = {
-        "term": {"id": semester_id, "code": semester.get("donemKodu"), "name": semester.get("akademikDonemAdi")},
+        "term": {"id": semester_id, "code": semester.get("akademikDonemKodu")},
         "add_crns": add, "drop_crns": drop, "registered_crns_before": current,
         "already_registered": [crn for crn in add if crn in before],
         "not_registered_cannot_drop": [crn for crn in drop if crn not in before],
@@ -322,7 +354,7 @@ def submit_course_registration(
     message = "\n".join([
         "DİKKAT: İTÜ MCP, OBS'de GERÇEK DERS KAYDI yapmak üzere (taslak değil).",
         "",
-        f"Dönem: {_clean(semester.get('akademikDonemAdi') or semester.get('donemKodu') or semester_id)}",
+        f"Dönem kodu: {_clean(semester.get('akademikDonemKodu') or semester_id)}",
         f"KAYDOLUNACAK CRN'ler ({len(add)}): {_crn_text(add)}",
         f"BIRAKILACAK CRN'ler ({len(drop)}): {_crn_text(drop)}",
         f"Şu an kayıtlı CRN'ler ({len(current)}): {_crn_text(current)}",
@@ -331,7 +363,9 @@ def submit_course_registration(
     ])
 
     def perform() -> dict[str, Any]:
-        submission = send_once(obs, "POST", SUBMIT_PATH, {"ecrn": add, "scrn": drop})
+        # Exactly what the add/drop page sends: upper-case keys, CRNs as strings.
+        submission = send_once(obs, "POST", SUBMIT_PATH, {"ECRN": add, "SCRN": drop},
+                               result_lists=("ecrnResultList", "scrnResultList"))
         data = submission.get("_data") or {}
         reported = {"add": _per_crn(data.get("ecrnResultList")), "drop": _per_crn(data.get("scrnResultList"))}
         try:
@@ -388,7 +422,12 @@ def ceremony_attendance(obs: Any) -> bool | None:
 
 
 def ceremony_period(obs: Any) -> dict[str, Any]:
-    return _ceremony_body(obs, "BasvuruDonemi")
+    """The application period, or {} when OBS says there is none for this student."""
+    payload = obs.api_get(CEREMONY_PATH + "BasvuruDonemi")
+    if not isinstance(payload, dict) or payload.get("statusCode") != 0:
+        return {}
+    period = payload.get("mezuniyetToreniBasvuruDonemi")
+    return period if isinstance(period, dict) else {}
 
 
 def ceremony_guests(obs: Any) -> list[dict[str, Any]]:
@@ -595,7 +634,7 @@ def registration_draft_crn_list(obs: Any) -> dict[str, Any]:
 
 def contact_types(obs: Any) -> dict[str, Any]:
     from .registration_draft import require_success
-    return _strip_envelope(require_success(obs.api_get("/api/ogrenci/Iletisim/IletisimTipleri/"), "contact types"))
+    return _strip_envelope(require_success(obs.api_get(CONTACT_TYPES_PATH), "contact types"))
 
 
 def ceremony_guest_ticket(obs: Any, guest_id: int) -> dict[str, Any]:
@@ -603,3 +642,165 @@ def ceremony_guest_ticket(obs: Any, guest_id: int) -> dict[str, Any]:
     if not isinstance(ticket, dict):
         raise ObsError("OBS returned no ticket for this guest.")
     return {"guest_id": guest_id, "ticket": ticket}
+
+
+# -- profile: contact information and photo --------------------------------------
+
+MAX_CONTACT_VALUE = 200
+_EMAIL_RE = re.compile(r"^([a-zA-Z0-9_\-\.]+)@([a-zA-Z0-9_\-\.]+)\.([a-zA-Z]{2,5})$")
+_URL_RE = re.compile(
+    r"^(http://www\.|https://www\.|http://|https://)?[a-z0-9]+([\-\.]{1}[a-z0-9]+)*\.[a-z]{2,5}(:[0-9]{1,5})?(/.*)?$")
+
+
+def _contact_type_list(obs: Any) -> list[dict[str, Any]]:
+    rows = contact_types(obs).get("iletisimTipiList")
+    return [row for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+
+
+def _contacts(obs: Any) -> list[dict[str, Any]]:
+    from .registration_draft import require_success
+
+    rows = require_success(obs.api_get(CONTACTS_PATH), "contact information").get("iletisimBilgiList")
+    if rows is None:
+        return []
+    if not isinstance(rows, list):
+        raise ObsError("OBS returned an unrecognized contact list.")
+    return [{
+        "contact_id": row.get("id"), "contact_type_id": row.get("iletisimTipiId"),
+        "value": row.get("degeri"), "primary": row.get("birincilMi"),
+    } for row in rows if isinstance(row, dict)]
+
+
+def _check_contact_value(kind: dict[str, Any], value: str) -> str:
+    """The same checks the profile page applies before it lets the user save."""
+    text = str(value).strip()
+    if not text or len(text) > MAX_CONTACT_VALUE or any(not ch.isprintable() for ch in text):
+        raise ObsError(f"value must be 1-{MAX_CONTACT_VALUE} printable characters. Nothing was sent.")
+    group = kind.get("grupAnahtari")
+    if group == "telefon-bilgisi" and not text.isdigit():
+        raise ObsError("A phone number may contain digits only. Nothing was sent.")
+    if group == "elektronik-iletisim-bilgisi":
+        email = kind.get("iletisimTipiAnahtari") == "email-elektronik-iletisim-bilgisi"
+        if not (_EMAIL_RE if email else _URL_RE).match(text):
+            raise ObsError(("Not a valid e-mail address." if email else "Not a valid web address.") + " Nothing was sent.")
+    return text
+
+
+def _type_name(kind: dict[str, Any]) -> str:
+    return str(kind.get("iletisimTipiAdiTR") or kind.get("iletisimTipiAdi") or kind.get("iletisimTipiAnahtari")
+               or kind.get("id"))
+
+
+def save_contact(
+    obs: Any, *, contact_type_id: int, value: str, primary: bool, contact_id: int | None,
+    confirm: bool, code: str | None,
+) -> dict[str, Any]:
+    """Add a contact (contact_id None) or edit one; body as the profile page sends it."""
+    require_enabled(PROFILE_WRITES_ENV, "OBS profile writes")
+    kind = next((row for row in _contact_type_list(obs) if row.get("id") == contact_type_id), None)
+    if kind is None:
+        raise ObsError("contact_type_id is not in the OBS contact type list. Nothing was sent.")
+    text = _check_contact_value(kind, value)
+    before = _contacts(obs)
+    current = None
+    if contact_id is not None:
+        current = next((row for row in before if row["contact_id"] == contact_id), None)
+        if current is None:
+            raise ObsError("contact_id is not in the OBS contact list. Nothing was sent.")
+    before_ids = sorted(str(row["contact_id"]) for row in before)
+    preview = {"contact": {"contact_id": contact_id, "contact_type_id": contact_type_id, "type": _type_name(kind),
+                           "value": text, "primary": primary},
+               "current": current, "source_url": obs.base_url + SAVE_CONTACT_PATH}
+    message = "\n".join([
+        "İTÜ MCP, OBS'deki iletişim bilginizi " + ("DEĞİŞTİRMEK" if current else "EKLEMEK") + " üzere.",
+        "",
+        f"Tür: {_clean(_type_name(kind))}",
+        f"Yeni değer: {_clean(text)}" + (" (birincil)" if primary else ""),
+        *([f"Şu anki değer: {_clean(current['value'])}"] if current else []),
+        "Onaylıyor musunuz?",
+    ])
+
+    def perform() -> dict[str, Any]:
+        body = {"Id": contact_id or 0, "IletisimTipiId": contact_type_id, "Degeri": text, "BirincilMi": primary}
+        submission = send_once(obs, "POST", SAVE_CONTACT_PATH, body)
+        try:
+            after = _contacts(obs)
+        except (NinovaError, requests.RequestException, ValueError, TypeError):
+            return {**_outcome(submission, None), "readback": {"status": "unavailable", "matches_requested": None}}
+        if contact_id is not None:
+            rows = [row for row in after if row["contact_id"] == contact_id]
+        else:
+            rows = [row for row in after if str(row["contact_id"]) not in before_ids]
+        found = [row for row in rows if row["value"] == text and row["contact_type_id"] == contact_type_id]
+        matches: bool | None = bool(found)
+        if submission["status"] == "rejected":
+            unchanged = sorted(map(str, (r["contact_id"] for r in after))) == before_ids and (
+                current is None or current in after)
+            matches = False if unchanged else None
+        readback = {"status": "read", "matches_requested": bool(found),
+                    "contact_ids": [row["contact_id"] for row in found]}
+        return {**_outcome(submission, matches), "readback": readback}
+
+    fields = {"id": contact_id, "type": contact_type_id, "value": text, "primary": primary,
+              "current": current, "before": before_ids}
+    return gated_write(action="save_contact", fields=fields, preview=preview, confirm=confirm, code=code,
+                       message=message, perform=perform)
+
+
+def delete_contact(obs: Any, *, contact_id: int, confirm: bool, code: str | None) -> dict[str, Any]:
+    require_enabled(PROFILE_WRITES_ENV, "OBS profile writes")
+    before = _contacts(obs)
+    current = next((row for row in before if row["contact_id"] == contact_id), None)
+    if current is None:
+        raise ObsError("contact_id is not in the OBS contact list. Nothing was sent.")
+    preview = {"contact": current, "source_url": obs.base_url + DELETE_CONTACT_PATH}
+    message = "\n".join([
+        "İTÜ MCP, OBS'deki bir iletişim bilginizi SİLMEK üzere.",
+        "",
+        f"Silinecek değer: {_clean(current['value'])}",
+        "Onaylıyor musunuz?",
+    ])
+
+    def perform() -> dict[str, Any]:
+        submission = send_once(obs, "POST", DELETE_CONTACT_PATH, {"id": contact_id})
+        try:
+            present = any(row["contact_id"] == contact_id for row in _contacts(obs))
+        except (NinovaError, requests.RequestException, ValueError, TypeError):
+            return {**_outcome(submission, None), "readback": {"status": "unavailable", "matches_requested": None}}
+        matches: bool | None = not present
+        if submission["status"] == "rejected":
+            matches = False if present else None
+        return {**_outcome(submission, matches), "readback": {"status": "read", "matches_requested": not present}}
+
+    return gated_write(action="delete_contact", fields={"id": contact_id, "current": current}, preview=preview,
+                       confirm=confirm, code=code, message=message, perform=perform)
+
+
+def sync_profile_photo(obs: Any, *, confirm: bool, code: str | None) -> dict[str, Any]:
+    """Ask OBS to fetch the student photo again from İTÜ's records (the profile page button).
+
+    OBS gives no way to see where the photo came from, so the readback only
+    proves that a photo can be read afterwards.
+    """
+    require_enabled(PROFILE_WRITES_ENV, "OBS profile writes")
+    preview = {"source_url": obs.base_url + PHOTO_SYNC_PATH,
+               "note": "Replaces the OBS profile photo with the one in İTÜ's central records."}
+    message = "\n".join([
+        "İTÜ MCP, OBS profil fotoğrafınızı İTÜ kayıtlarındaki fotoğrafla güncellemek üzere.",
+        "Onaylıyor musunuz?",
+    ])
+
+    def perform() -> dict[str, Any]:
+        submission = send_once(obs, "GET", PHOTO_SYNC_PATH, None)
+        try:
+            photo = obs.api_get(PHOTO_PATH)
+            readable = isinstance(photo, dict) and photo.get("statusCode") == 0
+        except (NinovaError, requests.RequestException, ValueError, TypeError):
+            readable = None
+        matches = readable if submission["status"] != "rejected" else (False if readable is not None else None)
+        return {**_outcome(submission, matches),
+                "readback": {"status": "read" if readable is not None else "unavailable", "photo_readable": readable,
+                             "matches_requested": readable}}
+
+    return gated_write(action="sync_profile_photo", fields={}, preview=preview, confirm=confirm, code=code,
+                       message=message, perform=perform)

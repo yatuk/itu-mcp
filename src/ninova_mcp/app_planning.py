@@ -243,7 +243,7 @@ class PlanningToolsMixin:
                 "source": "arguments",
             }
         else:
-            stats = class_total_statistics(components)
+            stats = class_total_statistics(components, totals["weight_total"])
             if stats:
                 stats["source"] = "estimated_from_components"
         result["class_statistics"] = stats
@@ -270,8 +270,25 @@ class PlanningToolsMixin:
             weight_total=totals["weight_total"], class_mean=stats["class_mean"],
             class_std_dev=stats["class_std_dev"],
         )
+        if "class_mean_low" in stats:
+            # The class mean of the total is estimated: give the needed score at
+            # both ends of its range too. A lower class mean lowers every bound,
+            # so score_needed_low comes from class_mean_low.
+            ends = {
+                end: final_needed_table(
+                    points_so_far=totals["points_so_far"], open_weight=totals["open_weight"],
+                    weight_total=totals["weight_total"], class_mean=stats[f"class_mean_{end}"],
+                    class_std_dev=stats["class_std_dev"],
+                )["rows"]
+                for end in ("low", "high")
+            }
+            for index, row in enumerate(table["rows"]):
+                for method in ("method_1", "method_2"):
+                    for end, rows in ends.items():
+                        row[method][f"score_needed_{end}"] = rows[index][method]["score_needed"]
         result.update(estimate_available=True, final_needed=table["rows"],
                       class_level_method_1=table["class_level_method_1"])
+        result["note_tr"] = _note_tr(stats, entry["weights_source"], result["open_components"], totals)
         result["note"] = (
             "score_needed is the score out of 100 needed on every open component (the final and anything "
             "else not graded) to reach the letter's lower bound. Method 1 uses the example T-score table "
@@ -1114,3 +1131,36 @@ else:
             "term come back in unmatched_projected_keys with the valid keys."
         ))],
     )
+
+
+def _note_tr(
+    stats: dict[str, Any], weights_source: str | None, open_titles: list[str], totals: dict[str, Any],
+) -> str:
+    """Short Turkish note for the student: what the estimate rests on."""
+    if stats.get("source") == "arguments":
+        return ("Bu bir tahmindir. Sınıf ortalaması ve standart sapma sizin verdiğiniz değerlerdir; gereken puan "
+                "açık kalan bütün değerlendirmelere aynı puanı varsayar. Resmi harf notunu öğretim üyesi belirler.")
+    parts = ["Bu bir tahmindir; yalnız tek tek değerlendirmelerin sınıf istatistikleri yayımlanıyor."]
+    method = stats.get("method")
+    if method == "exam_components_for_open_part":
+        parts.append(
+            f"Sınıfın açık kalan %{totals['open_weight']:g}'lik kısımdaki başarısı sınav türü bileşenlerden "
+            f"({', '.join(stats['exam_components'])}) tahmin edildi; proje ve ödev ortalamaları yalnız aynı "
+            "türden açık kalemlere uygulandı."
+        )
+    elif method == "all_components_for_open_part":
+        parts.append(
+            "Henüz sınav türü bir not yok; sınıfın açık kısımdaki başarısı notlanan bütün bileşenlerin "
+            f"({', '.join(stats['based_on'])}) ortalamasından tahmin edildi, bu yüzden iyimser olabilir."
+        )
+    if "class_mean_margin" in stats:
+        parts.append(
+            f"Sınıf ortalaması {stats['class_mean']:g} ± {stats['class_mean_margin']:g} kabul edildi; "
+            "aralığın iki ucu score_needed_low ve score_needed_high alanlarında."
+        )
+    if weights_source == "graded_items":
+        parts.append("Ninova'da değerlendirme kriterleri yok; açık kalemlerin ağırlıkları bilinmiyor.")
+    elif open_titles:
+        parts.append(f"Açık kalemler: {', '.join(open_titles)}.")
+    parts.append("Gereken puan açık kalemlerin hepsine aynı puanı varsayar. Resmi harf notunu öğretim üyesi belirler.")
+    return " ".join(parts)

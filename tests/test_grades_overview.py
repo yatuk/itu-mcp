@@ -235,7 +235,8 @@ class CriteriaTests(unittest.TestCase):
             {"title": "Proje 1", "weight": 10.0, "class_mean": 70.0, "std_dev": 20.0},
             {"title": "Final", "weight": 40.0, "class_mean": None, "std_dev": None},
         ])
-        self.assertEqual((stats["class_mean"], stats["class_std_dev"]), (62.5, 12.5))
+        # The open Final takes the exam-like Vize (60, 10), not the project: (30*60+10*70+40*60)/80.
+        self.assertEqual((stats["class_mean"], stats["class_std_dev"]), (61.25, 11.25))
         self.assertIn("assumed", stats["assumption"])
         self.assertIsNone(go.class_total_statistics([{"title": "x", "weight": 10, "class_mean": None, "std_dev": None}]))
 

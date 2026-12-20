@@ -33,30 +33,6 @@ class ObsWriteToolsMixin:
         from .obs_write import contact_types
         return contact_types(self.obs)
 
-    def obs_get_graduation_ceremony(self) -> dict[str, Any]:
-        from requests import RequestException
-
-        from .client import NinovaError
-        from .obs_write import ceremony_attendance, ceremony_guests, ceremony_period, ceremony_places
-
-        result: dict[str, Any] = {}
-        errors = []
-        for key, read in (("period", ceremony_period), ("attend", ceremony_attendance),
-                          ("places", ceremony_places), ("guests", ceremony_guests)):
-            try:
-                value = read(self.obs)
-            except (NinovaError, RequestException, ValueError) as exc:
-                result[key] = None
-                errors.append({"section": key, "message": str(exc)[:200]})
-                continue
-            if key == "period":
-                value = {k: v for k, v in value.items() if k not in ("statusCode", "resultCode", "resultMessage")}
-            result[key] = value
-        result["errors"] = errors
-        result["note"] = ("attend is true (attending), false (not attending) or null (not chosen). "
-                          "Guest names are the user's own data from OBS.")
-        return result
-
     def obs_get_ceremony_guest_ticket(self, guest_id: int) -> dict[str, Any]:
         from .obs_write import ceremony_guest_ticket
         return ceremony_guest_ticket(self.obs, guest_id)
@@ -97,3 +73,23 @@ class ObsWriteToolsMixin:
     ) -> dict[str, Any]:
         from .obs_write import delete_ceremony_guest
         return delete_ceremony_guest(self.obs, guest_id=guest_id, confirm=confirm, code=confirmation_code)
+
+    def obs_save_contact(
+        self, contact_type_id: StrictInt, value: str, primary: StrictBool = False,
+        contact_id: StrictInt | None = None, confirm: StrictBool = False, confirmation_code: str | None = None,
+    ) -> dict[str, Any]:
+        from .obs_write import save_contact
+        return save_contact(self.obs, contact_type_id=contact_type_id, value=value, primary=primary,
+                            contact_id=contact_id, confirm=confirm, code=confirmation_code)
+
+    def obs_delete_contact(
+        self, contact_id: StrictInt, confirm: StrictBool = False, confirmation_code: str | None = None,
+    ) -> dict[str, Any]:
+        from .obs_write import delete_contact
+        return delete_contact(self.obs, contact_id=contact_id, confirm=confirm, code=confirmation_code)
+
+    def obs_sync_profile_photo(
+        self, confirm: StrictBool = False, confirmation_code: str | None = None,
+    ) -> dict[str, Any]:
+        from .obs_write import sync_profile_photo
+        return sync_profile_photo(self.obs, confirm=confirm, code=confirmation_code)

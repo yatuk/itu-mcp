@@ -31,7 +31,7 @@ from .remote_security import (
     validate_mcp_mount_path,
 )
 from .server_build import ToolCallGate
-from .tool_registry import DESTRUCTIVE_TOOL_NAMES, OBS_WRITE_TOOL_NAMES
+from .tool_registry import DESTRUCTIVE_TOOL_NAMES, KOVAN_WRITE_TOOL_NAMES, OBS_WRITE_TOOL_NAMES
 from .toolsets import filter_tool_names
 from .server import (
     MAIL_TOOL_NAMES,
@@ -56,6 +56,9 @@ NEVER_REMOTE_TOOL_NAMES = frozenset(
     - (NEVER_REMOTE_OBS_WRITE_TOOL_NAMES - {"obs_save_registration_draft"})
 )
 _ALL_NEVER_REMOTE = NEVER_REMOTE_TOOL_NAMES | NEVER_REMOTE_OBS_WRITE_TOOL_NAMES
+# Kovan file writes get the same unconditional treatment.
+NEVER_REMOTE_KOVAN_TOOL_NAMES = frozenset(KOVAN_WRITE_TOOL_NAMES)
+_ALL_NEVER_REMOTE = _ALL_NEVER_REMOTE | NEVER_REMOTE_KOVAN_TOOL_NAMES
 
 _LOOPBACK_ALLOWED_HOSTS = ["127.0.0.1:*", "localhost:*", "[::1]:*"]
 _LOOPBACK_ALLOWED_ORIGINS = ["http://127.0.0.1:*", "http://localhost:*", "http://[::1]:*"]

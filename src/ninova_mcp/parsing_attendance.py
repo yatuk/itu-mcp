@@ -94,7 +94,33 @@ def _attendance_week(headers: list[str], row: Tag) -> dict[str, Any] | None:
         "week": cells[0],
         "status": "recorded" if recorded else "unmarked_or_absent",
         "sessions": sessions,
+        "not_entered": not recorded and _explicitly_not_entered(sessions),
     }
+
+
+# Words a tooltip or image label uses for a session nobody has entered yet.
+_NOT_ENTERED_HINTS = (
+    "girilmedi", "girilmemis", "yoklama alinmadi", "yoklama alinmamis", "not entered", "not taken",
+)
+
+
+def _explicitly_not_entered(sessions: list[dict[str, Any]]) -> bool:
+    hints = [normalize_lookup_text(hint) for session in sessions for hint in session.get("hints") or []]
+    return bool(hints) and any(word in hint for hint in hints for word in _NOT_ENTERED_HINTS)
+
+
+def _mark_trailing_not_entered(weeks: list[dict[str, Any]]) -> None:
+    """Mark the run of weeks without any 1 at the end of the grid as not entered.
+
+    A zero is "absent" or "not entered yet". Once no later week holds a 1,
+    nothing shows that attendance was taken from that week on, so those
+    weeks are the part of the term that has not been entered. Zeros before a
+    recorded week stay ``unmarked_or_absent`` and are not marked here.
+    """
+    for week in reversed(weeks):
+        if week["status"] == "recorded":
+            break
+        week["not_entered"] = True
 
 
 def extract_attendance(html: str, page_url: str, base_url: str) -> dict[str, Any]:
@@ -110,6 +136,7 @@ def extract_attendance(html: str, page_url: str, base_url: str) -> dict[str, Any
         headers = [clean_text(cell.get_text(" ", strip=True)) for cell in attendance_table.find_all("th")]
         parsed_rows = (_attendance_week(headers, row) for row in attendance_table.find_all("tr")[1:])
         weeks = [week for week in parsed_rows if week is not None]
+        _mark_trailing_not_entered(weeks)
 
     result: dict[str, Any] = {
         "url": page["url"],
@@ -166,6 +193,8 @@ def apply_attendance_calendar(result: dict[str, Any], *, term_start: date | None
         week["week_start"] = week_start.isoformat()
         if week_start > reference:
             week["status"] = "future"
+            # A week that has not started cannot have been entered.
+            week["not_entered"] = True
             for session in week["sessions"]:
                 session["future_count"] = (
                     session["present_count"] + session["absent_count"] + session["unmarked_or_absent_count"]

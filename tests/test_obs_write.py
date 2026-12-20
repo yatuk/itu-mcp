@@ -12,6 +12,7 @@ import requests
 from ninova_mcp import env as env_module
 from ninova_mcp.obs_client import ObsError
 from ninova_mcp.obs_write import (
+    DELETE_CONTACT_PATH, PHOTO_SYNC_PATH, SAVE_CONTACT_PATH, delete_contact, save_contact, sync_profile_photo,
     ADD_GUEST_PATH, ATTENDANCE_PATH, DELETE_DRAFT_PATH, DELETE_GUEST_PATH, SUBMIT_PATH,
     add_ceremony_guest, delete_ceremony_guest, delete_registration_draft, send_once,
     set_ceremony_attendance, submit_course_registration,
@@ -161,9 +162,11 @@ class SubmitTests(_Env):
     ENV = {"NINOVA_OBS_REGISTRATION_SUBMIT": "1"}
 
     def obs(self, *after):
+        window = {**OK, "kayitZamanKontrolResult": {
+            "akademikDonemId": 77, "akademikDonemKodu": "202710",
+            "ogrenciSinifaKayitOlabilir": True, "ogrenciSiniftanAyrilabilir": True}}
         return fake_obs(
-            resolve_semester=Mock(return_value={"akademikDonemId": 77, "donemKodu": "202710",
-                                                "akademikDonemAdi": "2027-2028 Güz"}),
+            api_get=Mock(return_value=window),
             list_registered_courses=Mock(side_effect=[registered("11111"), registered("11111"), *after]),
         )
 
@@ -184,6 +187,21 @@ class SubmitTests(_Env):
                     submit_course_registration(self.obs(), add_crns=["22222"], drop_crns=None, confirm=False, code=None)
                 request.assert_not_called()
 
+    def test_answer_without_status_code_is_read_from_the_lists(self):
+        # The add/drop page only checks HTTP 200 and the two result lists.
+        _, result, _ = self.submit(self.obs(registered("22222")), {
+            "ecrnResultList": [{"crn": "22222", "statusCode": 0}],
+            "scrnResultList": [{"crn": "11111", "statusCode": 0}]})
+        self.assertEqual(result["status"], "completed")
+        self.assertIsNone(result["submission"]["status_code"])
+
+    def test_closed_window_refuses(self):
+        obs = self.obs()
+        obs.api_get = Mock(return_value={**OK, "kayitZamanKontrolResult": {
+            "akademikDonemId": 77, "ogrenciSinifaKayitOlabilir": False, "ogrenciSiniftanAyrilabilir": True}})
+        with self.assertRaisesRegex(ObsError, "adding"):
+            submit_course_registration(obs, add_crns=["22222"], drop_crns=None, confirm=False, code=None)
+
     def test_preview_lists_add_and_drop_and_sends_body(self):
         preview, result, request = self.submit(self.obs(registered("22222")), {
             **OK, "ecrnResultList": [{"crn": "22222", "statusCode": 0}],
@@ -191,7 +209,8 @@ class SubmitTests(_Env):
         self.assertEqual((preview["add_crns"], preview["drop_crns"]), (["22222"], ["11111"]))
         self.assertEqual(preview["registered_crns_before"], ["11111"])
         self.assertEqual(request.call_count, 1)
-        self.assertEqual(request.call_args.kwargs["json"], {"ecrn": ["22222"], "scrn": ["11111"]})
+        self.assertEqual(request.call_args.kwargs["json"], {"ECRN": ["22222"], "SCRN": ["11111"]})
+        self.assertEqual(preview["term"], {"id": 77, "code": "202710"})
         self.assertEqual(result["status"], "completed")
 
     def test_code_is_bound_to_the_lists(self):
@@ -232,7 +251,7 @@ def ceremony_api(*guest_lists, attend=(False,), places=({"mekanId": 3, "mekanAdi
     def api_get(path):
         name = path.rsplit("/", 1)[-1]
         if name == "BasvuruDonemi":
-            return {**OK, "basvuruOlusturabilir": open_}
+            return {**OK, "mezuniyetToreniBasvuruDonemi": {"basvuruOlusturabilir": open_}}
         if name == "KatilimDurumu":
             return {**OK, "mezuniyetToreniKatilimDurumu": next(attends)}
         if name == "MekanListesi":
@@ -309,6 +328,91 @@ class CeremonyTests(_Env):
         self.assertEqual(request.call_count, 1)
 
 
+TYPES = {**OK, "iletisimTipiList": [
+    {"id": 1, "grupAnahtari": "telefon-bilgisi", "iletisimTipiAnahtari": "cep-telefonu"},
+    {"id": 2, "grupAnahtari": "elektronik-iletisim-bilgisi", "iletisimTipiAnahtari": "email-elektronik-iletisim-bilgisi"},
+]}
+
+
+def contacts(*rows):
+    return {**OK, "iletisimBilgiList": [
+        {"id": cid, "iletisimTipiId": kind, "degeri": value, "birincilMi": False} for cid, kind, value in rows]}
+
+
+def profile_api(*contact_lists, photo=OK):
+    lists = iter(contact_lists)
+
+    def api_get(path):
+        if path.endswith("IletisimTipleri/"):
+            return TYPES
+        if path.endswith("IletisimBilgileri"):
+            value = next(lists)
+            if isinstance(value, Exception):
+                raise value
+            return value
+        if path.endswith("OgrenciFotograf"):
+            return photo
+        raise AssertionError(path)
+    return api_get
+
+
+class ProfileTests(_Env):
+    def test_add_contact_body_and_readback(self):
+        obs = fake_obs(api_get=profile_api(contacts(), contacts(), contacts((5, 1, "5551234567"))))
+        _, result, request = self.two_step(lambda **kw: save_contact(
+            obs, contact_type_id=1, value="5551234567", primary=True, contact_id=None, **kw))
+        self.assertEqual(request.call_args.kwargs["json"],
+                         {"Id": 0, "IletisimTipiId": 1, "Degeri": "5551234567", "BirincilMi": True})
+        self.assertTrue(request.call_args.args[1].endswith(SAVE_CONTACT_PATH))
+        self.assertEqual(result["status"], "completed")
+
+    def test_edit_contact_not_applied_is_uncertain(self):
+        obs = fake_obs(api_get=profile_api(*[contacts((5, 2, "old@itu.edu.tr"))] * 3))
+        _, result, _ = self.two_step(lambda **kw: save_contact(
+            obs, contact_type_id=2, value="new@itu.edu.tr", primary=False, contact_id=5, **kw))
+        self.assertEqual(result["status"], "uncertain")
+
+    def test_values_are_checked_like_the_obs_page(self):
+        obs = fake_obs(api_get=profile_api(contacts()))
+        with self.assertRaisesRegex(ObsError, "digits"):
+            save_contact(obs, contact_type_id=1, value="+90 555", primary=False, contact_id=None,
+                         confirm=False, code=None)
+        with self.assertRaisesRegex(ObsError, "e-mail"):
+            save_contact(obs, contact_type_id=2, value="nope", primary=False, contact_id=None,
+                         confirm=False, code=None)
+
+    def test_delete_contact(self):
+        obs = fake_obs(api_get=profile_api(contacts((5, 1, "555")), contacts((5, 1, "555")), contacts()))
+        _, result, request = self.two_step(lambda **kw: delete_contact(obs, contact_id=5, **kw))
+        self.assertEqual(request.call_args.kwargs["json"], {"id": 5})
+        self.assertTrue(request.call_args.args[1].endswith(DELETE_CONTACT_PATH))
+        self.assertEqual(result["status"], "completed")
+
+    def test_delete_contact_unreadable_readback_is_uncertain(self):
+        obs = fake_obs(api_get=profile_api(contacts((5, 1, "555")), contacts((5, 1, "555")),
+                                           requests.ConnectionError("synthetic")))
+        _, result, _ = self.two_step(lambda **kw: delete_contact(obs, contact_id=5, **kw))
+        self.assertEqual(result["status"], "uncertain")
+
+    def test_photo_sync_is_one_get(self):
+        obs = fake_obs(api_get=profile_api())
+        _, result, request = self.two_step(lambda **kw: sync_profile_photo(obs, **kw))
+        self.assertEqual(request.call_args.args[:2], ("GET", "https://obs.itu.edu.tr" + PHOTO_SYNC_PATH))
+        self.assertEqual(result["status"], "completed")
+
+    def test_profile_writes_switched_off(self):
+        os.environ["NINOVA_OBS_PROFILE_WRITES"] = "0"
+        obs = fake_obs(api_get=profile_api(contacts((5, 1, "555"))))
+        with patch.object(requests.Session, "request") as request:
+            for call in (lambda: sync_profile_photo(obs, confirm=False, code=None),
+                         lambda: delete_contact(obs, contact_id=5, confirm=False, code=None),
+                         lambda: save_contact(obs, contact_type_id=1, value="5", primary=False, contact_id=None,
+                                              confirm=False, code=None)):
+                with self.assertRaisesRegex(ObsError, "switched off"):
+                    call()
+        request.assert_not_called()
+
+
 class RegistryTests(unittest.TestCase):
     def test_writes_never_remote_and_annotated(self):
         for name in OBS_WRITE_TOOL_NAMES:
@@ -332,6 +436,8 @@ class RegistryTests(unittest.TestCase):
         self.assertIn("NINOVA_OBS_REGISTRATION_SUBMIT", env_module.AUTO_ENV_BLOCKED_KEYS)
         self.assertFalse(env_module.auto_env_allows("NINOVA_OBS_REGISTRATION_SUBMIT", "1"))
         self.assertTrue(env_module.auto_env_allows("NINOVA_OBS_CEREMONY_WRITES", "0"))
+        self.assertTrue(env_module.auto_env_allows("NINOVA_OBS_PROFILE_WRITES", "0"))
+        self.assertFalse(env_module.auto_env_allows("NINOVA_OBS_PROFILE_WRITES", "1"))
         self.assertFalse(env_module.auto_env_allows("NINOVA_OBS_CEREMONY_WRITES", "1"))
 
 
@@ -351,16 +457,22 @@ class ElicitationAndReadTests(_Env):
         self.assertEqual(result["status"], "declined_by_user")
         request.assert_not_called()
 
-    def test_ceremony_overview_reports_unavailable_sections(self):
-        from ninova_mcp.app_obs_writes import ObsWriteToolsMixin
+    def test_ceremony_overview_lists_guests_only_on_request(self):
+        from ninova_mcp import obs_student_reads as reads
 
-        app = ObsWriteToolsMixin()
-        app.obs = fake_obs(api_get=ceremony_api(ObsError("synthetic"), attend=(True,)))
-        result = app.obs_get_graduation_ceremony()
-        self.assertIs(result["attend"], True)
-        self.assertEqual(result["places"], [{"place_id": 3, "name": "A Tribünü"}])
-        self.assertIsNone(result["guests"])
-        self.assertEqual([item["section"] for item in result["errors"]], ["guests"])
+        responses = {
+            reads.CEREMONY_PERIOD_PATH: {**OK, "mezuniyetToreniBasvuruDonemi": {"basvuruOlusturabilir": True}},
+            reads.CEREMONY_STATUS_PATH: {**OK, "mezuniyetToreniKatilimDurumu": False},
+            reads.CEREMONY_PLACES_PATH: {**OK, "mezuniyetMekanBilgisiList": [{"mekanId": 3, "mekanAdi": "A"}]},
+            reads.CEREMONY_GUESTS_PATH: {**OK, "mezuniyetMisafirListesi": [GUEST]},
+        }
+        obs = fake_obs(api_get=lambda path, **kw: responses[path])
+        hidden = reads.graduation_ceremony(obs)
+        self.assertEqual(hidden["guest_count"], 1)
+        self.assertNotIn("Synthetic", repr(hidden))
+        self.assertEqual(hidden["place_options"], [{"place_id": 3, "name": "A"}])
+        shown = reads.graduation_ceremony(obs, include_guests=True)
+        self.assertEqual(shown["guests"][0]["guest_id"], 9)
 
     def test_recheck_busy_is_reported_not_retried(self):
         import threading
