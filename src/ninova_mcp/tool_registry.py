@@ -68,6 +68,7 @@ REMOTE_EXCLUDED_TOOLS = {
     # download_resource/snapshot_page above — belongs in the same exclusion
     # for the same reason.
     "obs_download_transcript",
+    "obs_download_microcredential",
     # Changes the student's saved registration draft. Like submit_assignment
     # it stays on the local stdio transport, whatever the opt-in flag says.
     "obs_save_registration_draft",
@@ -88,6 +89,7 @@ STATEFUL_TOOL_NAMES = {
     "download_resource",
     "snapshot_page",
     "obs_download_transcript",
+    "obs_download_microcredential",
     "submit_assignment",
     "library_renew_loan",
     "library_reserve_item",

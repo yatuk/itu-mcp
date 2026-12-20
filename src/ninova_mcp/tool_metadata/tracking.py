@@ -10,7 +10,7 @@ TRACKING_TOOLS: list[dict[str, Any]] = [
         "title": "Digest With Changes",
         "description": (
             "Start here for 'güncel' / 'what is new' instead of calling many tools. "
-            "One call for 'what is new': recent mail headers, Ninova and Moodle announcements, Ninova, OBS "
+            "One call for 'what is new': recent mail headers, Ninova, Moodle and OBS announcements, Ninova, OBS "
             "and physics pool grades, Ninova and Moodle deadlines, attendance and Turnitin receipts. "
             "changes comes first and lists what changed since the previous digest: new_grades, "
             "new_announcements, edited_announcements (with a short added/removed line diff), "

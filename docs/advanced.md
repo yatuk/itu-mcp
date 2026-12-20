@@ -594,6 +594,43 @@ the published tool set.
   default); it writes to disk, so like `download_resource`/`snapshot_page` it is not exposed
   by the remote HTTP transport
 
+#### More OBS student pages
+
+These read the remaining student endpoints of the OBS SPA (all `GET`; paths taken from the
+SPA's own JavaScript). Free text OBS sends is marked untrusted.
+
+- `obs_get_registration_history(limit?, include_time_check?)` — add/drop request history
+  (`Sinif/DersKayitIstekleri`), newest first; per CRN `ok`, and for a refused CRN the OBS
+  `result_code` with its meaning. The student's identity number is never returned.
+  `include_time_check` adds `Takvim/KayitZamaniKontrolu` as OBS sends it.
+- `obs_get_announcements(announcement_id?, english?, limit?)` — OBS's own notices
+  (`Duyuru/Liste/{tr-tr|en-US}/duyuru`, `Duyuru/Detay/{id}`), HTML turned into text.
+  `get_digest` also reads them as the `obs_announcements` source.
+- `obs_get_course_surveys(semester?, course?)` — course evaluation survey links of a term
+  (`sinif/SinifAnketBilgileri/{termId}`) joined to the registered courses by CRN. OBS does not
+  say whether a survey was already filled in.
+- `obs_get_academic_calendar(calendar_type?, semester?)` — the signed-in calendar
+  (`Takvim/AkademikTakvimTipiListesi`, `Takvim/DonemListesi/{typeId}`,
+  `Takvim/AkademikTakvimDetay/{termId}`).
+- `obs_get_portal_status()` — OBS menus closed right now (`KapaliMenuListesi`) with the tool
+  that reads the same data, extra process links (`SurecYonetimiYetkiKontrol`) and the
+  student's roles from `OgrenciYetkiListesi` (role and program level only; no numbers or ids).
+- `obs_get_graduation_ceremony()` — ceremony application window, attendance answer, places and
+  guest count (`MezuniyetToreni/BasvuruDonemi`, `KatilimDurumu`, `MekanListesi`,
+  `MisafirListesi`); guest names and tickets are not returned.
+- `obs_get_elective_group_courses(group_id)` — courses of an elective group (`GrupDersBilgi/{id}`),
+  a plain read unlike `obs_get_elective_group`.
+- `obs_download_microcredential(output_dir?)` — saves `Belgeler/MikroKrediOnizleme` as a PDF,
+  like the transcript tool (local only).
+- `obs_get_graduation_remaining(program="primary"|"secondary")` reads
+  `BirincilMezuniyetimeNeKaldi` / `IkincilMezuniyetimeNeKaldi` (double major, minor), and
+  `obs_get_course_grades(include_distribution=true)` adds `Sinif/SinifNotDagilimi/{termId}/{crn}`.
+
+Not exposed: `OgrenciFotograf` and `FotografSync` (photo bytes; the sync call changes state),
+`MezuniyetToreni/MisafirBilet/{id}` (a guest's ticket), `Iletisim/IletisimTipleri/` (only the
+contact-type list for the edit form), and the draft endpoints `DersKayitTaslak/TaslakKontrol`,
+`TaslakSil` (GET, but they act on the draft) and `KayitliTaslakCRNListesi`.
+
 ### Combined views
 
 - `get_week_overview`: one dated list of Ninova deadlines, Moodle events, OBS finals, physics
