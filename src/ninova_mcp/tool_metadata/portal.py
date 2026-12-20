@@ -75,6 +75,53 @@ PORTAL_TOOLS: list[dict[str, Any]] = [
         "name": "obs_get_cloud_quota",
         "title": "Cloud & Mail Quota",
         "description": "Read İTÜ Mail and İTÜ Bulut storage quota from the Portal (requires login). used and total are the Portal's own text; used_value/total_value are numbers with used_unit/total_unit. The mail quota arrives without a unit: assumed_unit and unit_note say so.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "include_accounts": {"type": "boolean", "default": False, "description": "Also read whether the Kovan and Skype accounts are active (accounts field; one more Portal request)."},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "get_campus_events",
+        "title": "Campus Events",
+        "description": "List the campus events the İTÜ Portal shows (requires login): id, name, summary, listed_date (YYYY-MM-DD, the date the Portal prints next to the event; for some events the publication date) and url. Pass event_id to read that event's public page on etkinlik.itu.edu.tr instead: start and end (ISO, Europe/Istanbul), place, category and description. The event page needs no login and gets no cookies.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "event_id": {"type": "string", "pattern": "^[0-9]{1,10}$", "description": "Numeric id of a listed event (the id field)."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "portal_get_internship_announcements",
+        "title": "Portal Internship Pages",
+        "description": "Read the İTÜ Portal internship pages (requires login). announcements: internship announcements of the student's faculty (title, unit, department, content, date). info: the student's internships with company, type, scope, days, start_date, end_date, term_type, status, validity and documents (name, done, uploaded_at, upload_open, upload window). rules: internship rules of each active program (rules_entered=false when the program has none in the system). Each section has status ok or unavailable; empty_message carries the page's own no-records text. Read-only: nothing is uploaded or downloaded.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "sections": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": ["announcements", "info", "rules"]},
+                    "description": "Sections to read; all three when omitted (one page each).",
+                },
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "portal_get_scholarships",
+        "title": "Portal Scholarships",
+        "description": "Read the student's scholarship applications (faculty, stage, status, date) and the scholarships registered in the system (name, faculty, start_date, duration, amount) from the İTÜ Portal (requires login). notices carries the page's own messages, such as the application deadline. An empty list comes with the page's empty_message.",
+        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "portal_get_dorm_applications",
+        "title": "Portal Dorm Applications",
+        "description": "Read the student's İTÜ dorm records from the Portal (requires login): assignments (the dorm assignment history on the Yurt Bilgileri page) and application_history (Yurt Başvuru Geçmişi). Rows are keyed by the page's column headers. An empty list comes with the page's empty_message.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
 ]
