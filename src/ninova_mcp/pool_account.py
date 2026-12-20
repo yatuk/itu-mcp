@@ -350,12 +350,12 @@ class PhysicsPoolClient:
     @staticmethod
     def _syllabus_url(code: str) -> str | None:
         """The syllabus link the pool site lists for this course (its path holds the term)."""
-        from .pool_client import PoolSiteClient, PoolSiteError
+        from .pool_client import PoolSiteClient
 
         compact = str(code).replace(" ", "").upper()
         try:
             documents = PoolSiteClient().list_documents(compact).get("documents") or []
-        except PoolSiteError:
+        except Exception:  # only a better link; the guessed one is tried without it
             return None
         for document in documents:
             url = str(document.get("url") or "")
