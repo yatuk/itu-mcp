@@ -44,7 +44,7 @@ lifetimes, pacing, `NINOVA_COMPACT_DEFAULT`, the session cookie settings and the
 toolset variables. It may not set the security-relevant keys: `NINOVA_BASE_URL`,
 `NINOVA_OBS_BASE_URL`, `NINOVA_LIBRARY_BASE_URL`, `NINOVA_MAIL_HOST`,
 `NINOVA_MAIL_PORT`, `NINOVA_LIBRARY_CA_BUNDLE`, `NINOVA_LIBRARY_PROXY_URL`,
-`NINOVA_STATE_DIR`, `NINOVA_OBS_REGISTRATION_WRITES` and most remote transport
+`NINOVA_STATE_DIR`, `NINOVA_ATTENDANCE_RULES`, `NINOVA_OBS_REGISTRATION_WRITES` and most remote transport
 settings. Two switches can be moved in the stricter direction only:
 `NINOVA_ALLOW_UPLOADS=0` and `NINOVA_REQUIRE_ELICITATION=1` are honoured, the
 opposite values are not. An ignored key is named on stderr at startup (the value is
@@ -578,9 +578,36 @@ the published tool set.
 - `get_week_overview`: one dated list of Ninova deadlines, Moodle events, OBS finals, physics
   pool exams and quizzes, with attendance risks and important recent mail. Each system is read
   separately and `sources` names the ones that failed. Local stdio only, because it reads mail.
-- `get_attendance_overview`: missed and remaining hours per course. The limit is
-  `max_absence_ratio` (30% by default) of the whole term, whose length comes from the Ninova
-  grid. FIZ courses also show the pool site's own record and its minimum number of lectures.
+- `get_attendance_overview`: missed and remaining hours per course, riskiest first. The limit is
+  `max_absence_ratio` (30% by default) of the whole term, whose length comes from the Ninova grid,
+  unless the course has its own rule (below). `remaining_absences` is never negative; hours past
+  the limit are in `hours_over_limit`. Internship courses (code `<branch> 500`, an STJ code, a
+  name with staj / internship, or 0 credits with no OBS sessions) are listed with
+  `skipped: "internship"` and no warning. For FIZ courses the physics pool record is the
+  authority when it is available: the entry then shows one status, and `attendance_source`
+  says which record was used (`physics_pool` or `obs`).
+
+#### Attendance rules file
+
+`get_attendance_overview` and `obs_get_attendance` read per-course limits from
+`<NINOVA_STATE_DIR>/attendance-rules.json` (`~/.ninova_state/attendance-rules.json` by
+default), or from the file named by `NINOVA_ATTENDANCE_RULES`. A missing or unreadable file
+keeps the 30% default. Keys under `courses` are course codes as OBS prints them (`FIZ 102E`);
+each course sets one limit:
+
+- `min_attended_sessions`: at least this many sessions must be attended (physics II: 7).
+  OBS alone cannot turn this into a number of hours left, so no number is claimed without the
+  pool record.
+- `max_absent_hours`: at most this many hours missed (English: 12).
+- `max_absence_ratio`: a share of the term other than the default.
+
+and may add `ignore_before` (an ISO date) or `ignore_weeks` (week numbers) for its add/drop
+period. Top-level `default_max_absence_ratio` and `ignore_before` apply to every course.
+Absences on or before the end of the current term's add/drop period are not counted; that
+date comes from the academic calendar when it can be read (the result's `add_drop` field),
+otherwise from `ignore_before`. Sessions are listed by date when OBS dates them; a slot
+with no mark yet is `not_entered`, never an absence. A sample is in
+[`attendance-rules.example.json`](attendance-rules.example.json).
 
 ### Portal and derived planning tools
 

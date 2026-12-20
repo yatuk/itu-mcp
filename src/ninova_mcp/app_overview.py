@@ -7,6 +7,13 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from . import attendance_overview, week_overview
+from .attendance_rules import (
+    AddDropEnd,
+    has_dated_sessions,
+    is_internship_course,
+    load_attendance_rules,
+    rules_path,
+)
 from .obs_errors import ObsError
 from .parsing import normalize_lookup_text
 from .pool_account import PoolAccountError
@@ -20,6 +27,7 @@ class OverviewToolsMixin:
     """Tool methods mixed into ``NinovaMcpApp``, which supplies the clients and tools used here."""
 
     obs: Any
+    obs_public: Any
     mail: Any
     physics_pool: Any
     get_course_attendance: Callable[..., dict[str, Any]]
@@ -41,6 +49,10 @@ class OverviewToolsMixin:
     def _attendance_overview(self, registered: list[dict[str, Any]], ratio: float) -> dict[str, Any]:
         if not 0 < float(ratio) < 1:
             raise ValueError("max_absence_ratio must be between 0 and 1, for example 0.30.")
+        state_dir = getattr(self, "state_dir", None)
+        rules = load_attendance_rules(state_dir)
+        today = self._today()
+        add_drop = AddDropEnd(getattr(self, "obs_public", None), today)
         errors: list[dict[str, str]] = []
         ninova: dict[str, str] = {}
         try:
@@ -72,6 +84,9 @@ class OverviewToolsMixin:
                 payload = self.obs.get_attendance(course["sinifId"])
             except (ObsError, KeyError) as exc:
                 errors.append({"source": "obs", "crn": crn, "error": str(exc)[:300]})
+            if is_internship_course(course, attendance_payload=payload if isinstance(payload, dict) else None):
+                entries.append(attendance_overview.internship_entry(course))
+                continue
             # The grid is only needed to size the term of a course with a record.
             has_record = bool(isinstance(payload, dict) and payload.get("sinifOgrenciYoklama"))
             if crn in ninova and (has_record or not starts):
@@ -82,20 +97,26 @@ class OverviewToolsMixin:
                 except Exception as exc:
                     errors.append({"source": "ninova", "crn": crn, "error": str(exc)[:300]})
             entries.append(attendance_overview.course_entry(
-                course, payload, grid, physics.get(crn), max_absence_ratio=float(ratio),
+                course, payload, grid, physics.get(crn), max_absence_ratio=float(ratio), rules=rules,
+                ignore_before=add_drop.get() if has_dated_sessions(payload) else None,
             ))
         entries.sort(key=lambda entry: attendance_overview.RISK_ORDER[entry["risk"]])
         return {
             "course_count": len(entries),
-            "term_week": week_overview.term_week(starts, self._today()),
+            "term_week": week_overview.term_week(starts, today),
             "at_risk_count": sum(entry["risk"] in {"critical", "warning"} for entry in entries),
             "courses": entries,
             "errors": errors,
             "max_absence_ratio_assumed": float(ratio),
+            "attendance_rules_path": str(rules_path(state_dir)),
+            "add_drop": add_drop.describe(),
             "note": (
-                f"The limit is assumed to be {round(float(ratio) * 100)}% of the term's hours; the course's own "
-                "rule can differ and the instructor decides. Hours not entered yet are not counted as missed. "
-                "'obs' and 'physics_pool' are separate records and can disagree."
+                "Each course's own limit comes from attendance-rules.json when it has one; otherwise "
+                f"{round(float(ratio) * 100)}% of the term's hours is assumed, and the instructor decides. "
+                "Hours not entered yet and sessions in the add/drop period are not counted as missed. "
+                "For FIZ courses the physics pool record is the authority when it is available "
+                "('attendance_source' says which record was used). Internship courses are listed "
+                "with skipped: internship."
             ),
             "untrusted_external_content": True,
         }
