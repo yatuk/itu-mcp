@@ -266,6 +266,14 @@ TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
             "kovan_create_share_link",
         ),
     ),
+    "calendar": (
+        "Write exams, quizzes and deadlines into a CalDAV calendar (İTÜ webmail, iPhone)",
+        (
+            "calendar_caldav_status",
+            "calendar_caldav_sync",
+            "calendar_caldav_remove_all",
+        ),
+    ),
     "mail": (
         "ITU Mail: search, read, attachments; drafts and sending when enabled",
         (

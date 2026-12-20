@@ -49,6 +49,11 @@ AUTO_ENV_SAFE_KEYS: frozenset[str] = frozenset(
         "NINOVA_MAIL_TIMEOUT_SECONDS",
         "NINOVA_MAIL_DISPLAY_NAME",
         "NINOVA_MAIL_SIGNATURE_WEBSITE",
+        # The URL's host must still be on the CalDAV allowlist, so the file
+        # can only pick a calendar on webmail.itu.edu.tr (or an operator-set host).
+        "NINOVA_CALDAV_URL",
+        "NINOVA_CALDAV_USERNAME",
+        "NINOVA_CALDAV_PASSWORD",
         "NINOVA_LIBRARY_NAME",
         "NINOVA_LIBRARY_ID",
         "NINOVA_LIBRARY_PIN",
@@ -85,6 +90,7 @@ AUTO_ENV_RESTRICT_ONLY_KEYS: dict[str, Callable[[str], bool]] = {
     "NINOVA_ALLOW_UPLOADS": _is_off,
     "NINOVA_MAIL_WRITES": _is_off,
     "NINOVA_KOVAN_WRITES": _is_off,
+    "NINOVA_CALDAV_WRITES": _is_off,
     "NINOVA_REQUIRE_ELICITATION": _is_on,
     "NINOVA_REMOTE_REQUIRE_API_KEY": _is_on,
     "NINOVA_REMOTE_PROTECT_ALL": _is_on,
@@ -103,6 +109,8 @@ AUTO_ENV_BLOCKED_KEYS: frozenset[str] = frozenset(
         "NINOVA_LIBRARY_BASE_URL",
         "NINOVA_MAIL_HOST",
         "NINOVA_MAIL_PORT",
+        # Widens where the CalDAV password may be sent.
+        "NINOVA_CALDAV_EXTRA_HOSTS",
         # An explicit sent-folder override should be chosen by the operator.
         "NINOVA_MAIL_SENT_MAILBOX",
         # TLS trust and proxying.

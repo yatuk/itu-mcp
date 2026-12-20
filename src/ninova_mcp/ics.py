@@ -52,6 +52,13 @@ class IcsEvent:
     # Weekly recurrence: both set, or both left out for a single event.
     weekly_byday: str | None = None
     weekly_until: date | None = None
+    # RFC 5545 CATEGORIES and RFC 7986 COLOR (a CSS colour name).
+    categories: tuple[str, ...] = ()
+    color: str | None = None
+    # A display reminder this long before the event's end, when set.
+    alarm_before_end: timedelta | None = None
+    # Extra ``X-`` properties as (name, text value), written in this order.
+    extra: tuple[tuple[str, str], ...] = ()
 
 
 def escape_text(value: str) -> str:
@@ -116,6 +123,16 @@ def _until_stamp(last_day: date) -> str:
     return _utc_stamp(datetime.combine(last_day, time(23, 59, 59)) - UTC_OFFSET)
 
 
+def _negative_duration(value: timedelta) -> str:
+    """``-P1D``, ``-PT2H30M``: a duration before the reference point."""
+    seconds = int(abs(value.total_seconds()))
+    days, rest = divmod(seconds, 86_400)
+    hours, rest = divmod(rest, 3_600)
+    minutes, secs = divmod(rest, 60)
+    clock = "".join(f"{amount}{unit}" for amount, unit in ((hours, "H"), (minutes, "M"), (secs, "S")) if amount)
+    return "-P" + (f"{days}D" if days else "") + (f"T{clock}" if clock else "" if days else "T0S")
+
+
 def _event_lines(event: IcsEvent, stamp: str) -> list[str]:
     lines = [
         "BEGIN:VEVENT",
@@ -134,6 +151,20 @@ def _event_lines(event: IcsEvent, stamp: str) -> list[str]:
         lines.append(f"LOCATION:{escape_text(event.location)}")
     if event.description:
         lines.append(f"DESCRIPTION:{escape_text(event.description)}")
+    if event.categories:
+        lines.append("CATEGORIES:" + ",".join(escape_text(item) for item in event.categories))
+    if event.color:
+        lines.append(f"COLOR:{escape_text(event.color)}")
+    for name, value in event.extra:
+        lines.append(f"{name}:{escape_text(value)}")
+    if event.alarm_before_end is not None:
+        lines += [
+            "BEGIN:VALARM",
+            "ACTION:DISPLAY",
+            f"DESCRIPTION:{escape_text(event.summary)}",
+            f"TRIGGER;RELATED=END:{_negative_duration(event.alarm_before_end)}",
+            "END:VALARM",
+        ]
     lines.append("END:VEVENT")
     return lines
 
@@ -141,10 +172,15 @@ def _event_lines(event: IcsEvent, stamp: str) -> list[str]:
 def build_calendar(
     events: list[IcsEvent],
     *,
-    name: str,
+    name: str | None,
     now: datetime | None = None,
+    method: str | None = "PUBLISH",
 ) -> str:
-    """Serialize ``events`` into one VCALENDAR document with CRLF line endings."""
+    """Serialize ``events`` into one VCALENDAR document with CRLF line endings.
+
+    A CalDAV calendar object resource must carry neither METHOD nor a
+    calendar name (RFC 4791 section 4.1): pass ``method=None, name=None``.
+    """
     moment = now or datetime.now(UTC)
     if moment.tzinfo is not None:
         moment = moment.astimezone(UTC)
@@ -154,11 +190,12 @@ def build_calendar(
         "VERSION:2.0",
         f"PRODID:{PRODID}",
         "CALSCALE:GREGORIAN",
-        "METHOD:PUBLISH",
-        f"X-WR-CALNAME:{escape_text(name)}",
-        f"X-WR-TIMEZONE:{TZID}",
-        *_VTIMEZONE_LINES,
     ]
+    if method:
+        lines.append(f"METHOD:{method}")
+    if name is not None:
+        lines += [f"X-WR-CALNAME:{escape_text(name)}", f"X-WR-TIMEZONE:{TZID}"]
+    lines += _VTIMEZONE_LINES
     for event in events:
         lines.extend(_event_lines(event, stamp))
     lines.append("END:VCALENDAR")

@@ -36,6 +36,7 @@ from .gpa_simulation import GPA_SIMULATION_TOOLS
 from .export import EXPORT_TOOLS
 from .search import SEARCH_TOOLS
 from .kovan import KOVAN_TOOLS
+from .caldav import CALDAV_TOOLS
 
 TOOL_GROUPS: tuple[list[dict[str, Any]], ...] = (
     CORE_TOOLS,
@@ -55,6 +56,7 @@ TOOL_GROUPS: tuple[list[dict[str, Any]], ...] = (
     EXPORT_TOOLS,
     SEARCH_TOOLS,
     KOVAN_TOOLS,
+    CALDAV_TOOLS,
 )
 
 PUBLISH_ORDER: tuple[str, ...] = (

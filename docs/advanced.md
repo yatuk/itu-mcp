@@ -125,6 +125,7 @@ only the groups you need. Each tool belongs to exactly one group:
 | `archive` | 15 | Course archive: history, instructors, fill rates, grade distribution |
 | `kovan` | 11 | İTÜ Kovan file cloud: list, search, read, download, quota, shares; upload, folders, move, delete and public links (writes on by default, `NINOVA_KOVAN_WRITES=0` switches them off) |
 | `mail` | 5 | Read-only ITU Mail |
+| `calendar` | 3 | Write exams, quizzes and deadlines into a CalDAV calendar (İTÜ webmail, iPhone) |
 
 ```bash
 export NINOVA_TOOLSETS="ninova,obs,archive"      # publish only these groups
@@ -833,6 +834,63 @@ is returned instead of the text; an existing file is never replaced (`-2`, `-3`,
 Titles come from university pages, so a cell starting with `=`, `+`, `-`, `@`, a tab or a
 carriage return is prefixed with `'` and cannot run as a formula. Because it can write a
 file, the tool is not served on the remote HTTP transport.
+
+### Calendar sync (CalDAV, İTÜ webmail and iPhone)
+
+`calendar_caldav_sync` writes the student's exams, quizzes, assignment deadlines and
+presentations into a CalDAV calendar: the İTÜ webmail calendar, which an iPhone can show
+after it is added once as a CalDAV account. The events come from the same sources as
+`get_week_overview` (Ninova deadlines, Moodle events, OBS finals, physics pool exams and
+quizzes).
+
+Setup, once:
+
+1. In https://webmail.itu.edu.tr open Calendar, edit the calendar the events should go
+   into (or create one, e.g. "İTÜ") and open **Sync calendar**.
+2. Enter a Display Name and a password for this connection only, then **Add connection**.
+   The CalDAV URL and username appear after that.
+3. Configure itu-mcp:
+
+   ```dotenv
+   NINOVA_CALDAV_URL=https://webmail.itu.edu.tr/...   # the URL shown in step 2
+   NINOVA_CALDAV_USERNAME=...                          # the username shown in step 2
+   NINOVA_CALDAV_PASSWORD=...                          # the connection password from step 2
+   # Optional: NINOVA_CALDAV_WRITES=0 switches every calendar write off.
+   ```
+
+   The password can live in the OS keychain instead (service `itu-mcp`, key
+   `caldav:<username>`) when the `keyring` extra is installed.
+4. On the iPhone: Settings > Calendar > Accounts > Add Account > Other > Add CalDAV Account,
+   with the same server, username and password.
+
+The URL may point at the calendar itself, at the principal or at the calendar home; the
+first calendar that accepts events is used. Its host must be `webmail.itu.edu.tr` unless
+`NINOVA_CALDAV_EXTRA_HOSTS` (process environment or an explicit env file only) names
+another; HTTPS with verified TLS is required.
+
+| Tool | What it does |
+| --- | --- |
+| `calendar_caldav_status` | Configured or not, the calendars found, how many itu-mcp events there are |
+| `calendar_caldav_sync(days=60, kinds=None, confirm=false, confirmation_code=None)` | First call: the plan (`create`, `update`, `delete`) and a `confirmation_code`. Second call with `confirm=true` and that code: applies it |
+| `calendar_caldav_remove_all(confirm=false, confirmation_code=None)` | Deletes only itu-mcp's events, after the same preview and code |
+
+Event shape: the title is "Ders adı – Etkinlik" (e.g. "Algoritma Analizi II – Proje 2").
+`CATEGORIES` and the RFC 7986 `COLOR` follow the kind: sınav `tomato`, quiz `darkorange`,
+ödev/teslim `gold`, sunum `mediumpurple`, ders `steelblue` (a server or client that does not
+know `COLOR` ignores it). A deadline is a 30-minute event ending at the due time with a
+reminder one day before. An exam uses its known time range; without an end it lasts two
+hours (a quiz 30 minutes) and the description says "Süre bilinmiyor".
+
+Each event's UID is `itu-mcp-<sha1 of source, course, kind and title>@itu-mcp`, so a new
+sync updates an event instead of adding a copy and an unchanged event is not sent again.
+Only resources with such a UID are ever updated or deleted; the user's own events and a
+timetable imported from `export_course_schedule_ics` are never touched. An event whose
+source failed to load, an event that already started, and every event when `kinds` is
+given, are never deleted. Creating uses `If-None-Match: *`, updating and deleting use
+`If-Match` with the ETag read in the same run, and a change made meanwhile on the phone is
+reported as a conflict instead of overwritten. Nothing is retried. The UID, ETag and a
+content hash of each written event are kept in `<state>/caldav-state.json`. The three tools
+are in the `calendar` toolset and are not served on the remote HTTP transport.
 
 ### Public OBS and campus tools (no credentials)
 
