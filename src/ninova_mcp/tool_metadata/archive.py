@@ -25,233 +25,123 @@ _CAPTURE = (
 
 ARCHIVE_HISTORY_TOOLS: list[dict[str, Any]] = [
     {
-        "name": "archive_list_terms",
-        "title": "Archive: List Terms",
+        "name": "archive_meta",
+        "title": "Archive: Terms, Status, Branches",
         "description": (
-            "List every term held in the İTÜ ders arşivi (2016-2017 onward), including "
-            "terms OBS no longer publishes and terms not yet active. Every archive tool "
-            "that takes a term accepts the slug ('2025-2026-guz'), the OBS term id (202610) "
-            "or the label printed here ('2025-2026 Güz Dönemi'). The archive exists because "
-            "OBS publishes only the active term: the active term comes from OBS, past terms "
-            "from historical dumps. Section counts of two terms "
-            "are not comparable when 'coverage_may_differ' names one of them: the live term "
-            "holds graduate sections that older dumps may lack. A term carries "
-            "'enrolment_not_captured' / 'capacity_not_captured' only when the index itself "
-            "holds that term's totals (today the live term); for another term call a term "
-            "tool such as archive_term_sections, which reports both flags."
-        ),
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
-    },
-    {
-        "name": "archive_course_history",
-        "title": "Archive: Course History",
-        "description": (
-            "Term-by-term offering history for a course from the archive: which terms it "
-            "ran, how many sections, which instructors, and which season it opens in. "
-            "Answers 'is this course ever offered in the spring?', which OBS cannot. "
-            "Read seasonality.pattern before claiming a season: insufficient_data (fewer than 3 "
-            "term records) means the archive cannot tell, not that the course runs in one term; "
-            "summer school is counted apart from Güz and Bahar. " + _CAPTURE +
-            "A course whose department code changed keeps its earlier terms under the old code "
-            "(CEN 411E ran as BLG 411E): same_course_other_codes lists such codes, never merged; "
-            "call again with that code for the earlier history."
+            "List archive terms, show the scraper status, or list the branches of one term. "
+            "kind='terms': every term held in the İTÜ ders arşivi (2016-2017 onward), including terms "
+            "OBS no longer publishes (OBS publishes only the active term) and terms not yet active; "
+            "kind='status': when the scraper last ran and how old the data is (an old date is expected: "
+            "that is not an error, see data_age_days); kind='branches': branches of one term's dump with section and course counts "
+            "and study levels (term required). Every archive tool that takes a term accepts the slug "
+            "('2025-2026-guz'), the OBS term id (202610) or the label ('2025-2026 Güz Dönemi'). Section "
+            "counts of two terms are not comparable when 'coverage_may_differ' names one of them. A term "
+            "carries 'enrolment_not_captured' / 'capacity_not_captured' only when the index itself holds "
+            "that term's totals; for another term call archive_sections, which reports both flags."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "course_code": {
+                "kind": {"type": "string", "enum": ["terms", "status", "branches"]},
+                "term": {"type": ["string", "integer"], "description": _TERM + " Only for kind='branches' (required there)."},
+            },
+            "required": ["kind"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "archive_course",
+        "title": "Archive: Course Data",
+        "description": (
+            "Archive data for one course by view; always report 'coverage'. "
+            "history: terms, sections, instructors, season pattern; instructors: who taught it; "
+            "fill_rate: capacity vs enrolment (course_code or crn); grades: letter grade counts; "
+            "catalog: names, credits, outcomes; unlocks: courses that list it as a prerequisite; "
+            "compare: two terms diffed. An empty result can mean never captured, not that nothing exists. "
+            "Read seasonality.pattern before claiming a season: insufficient_data means the archive cannot "
+            "tell. " + _CAPTURE +
+            "A course whose department code changed keeps its earlier terms under the old code "
+            "(CEN 411E ran as BLG 411E): same_course_other_codes lists such codes, never merged; call again "
+            "with that code for the earlier history. grades: the most recent 6 terms by default "
+            "(raise limit_terms or pass term for the rest; 'total_term_count', 'truncated'), percentages "
+            "only with include_percentages (shares of 'counted_total'), a label absent from a term was not "
+            "published and is not zero, 'coverage' 'branch_grades_missing' means no grades file was ever "
+            "recorded; only the exact code is used, a Turkish/English sibling ('BLG 212' vs 'BLG 212E') is "
+            "listed under 'related_codes', never merged, and 'same_counts_as' marks terms stored with "
+            "identical numbers under both codes (do not add them up). unlocks is the direct next "
+            "level only; Ve/Veya alternatives and minimum letter grades are not expressed: call "
+            "explain_course_eligibility (the 'rule_tool') for the real rule. compare reads 'comparable', 'coverage_differs', 'enrolment_comparison' and "
+            "'capacity_comparison' before quoting a number."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "view": {
                     "type": "string",
-                    "description": "Course code, e.g. 'BLG 102E' or 'CEN 4901E'.",
+                    "enum": ["history", "instructors", "fill_rate", "grades", "catalog", "unlocks", "compare"],
                 },
-                "limit_terms": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 30,
-                    "default": 10,
-                    "description": "How many recent terms to include.",
-                },
+                "course_code": {"type": "string", "description": "Course code, e.g. 'BLG 102E'. Required except for fill_rate with a crn."},
+                "term": {"type": ["string", "integer"], "description": "fill_rate, grades only. " + _TERM},
+                "limit_terms": {"type": "integer", "minimum": 1, "maximum": 30, "description": "history (default 10), instructors (default all), grades (default 6)."},
+                "include_percentages": {"type": "boolean", "description": "grades only."},
+                "crn": {"type": ["string", "integer"], "description": "fill_rate only: section CRN."},
+                "term_a": {"type": ["string", "integer"], "description": "compare only (required). " + _TERM},
+                "term_b": {"type": ["string", "integer"], "description": "compare only (required). " + _TERM},
             },
-            "required": ["course_code"],
+            "required": ["view"],
             "additionalProperties": False,
         },
     },
     {
-        "name": "archive_who_taught",
-        "title": "Archive: Who Taught",
+        "name": "archive_sections",
+        "title": "Archive: Sections",
         "description": (
-            "List every instructor who has taught a course across archived terms, ranked "
-            "by how many terms they taught it, with their most recent term and average "
-            "section fill rate. Sections with no announced instructor are counted in "
-            "unannounced_section_count, never listed as a person. "
-            "fill_ratio_section_count says how many sections an average rests on; "
-            "average_fill_ratio is null when it rests on none. " + _CAPTURE +
-            "A course whose department code changed keeps its earlier terms under the old code "
-            "(CEN 411E ran as BLG 411E): same_course_other_codes lists such codes, never merged; "
-            "call again with that code for the earlier history."
+            "Read archived sections of a term; always report 'coverage'. "
+            "mode='term': one term filtered by branch, course_code or instructor (term required); "
+            "mode='search': one whole term across all branches by course code, name, instructor or day, "
+            "defaulting to the current term; mode='exams': the final exam schedule recorded for a term "
+            "(term required; most terms have none). The archive holds terms OBS has not published yet, so "
+            "upcoming offerings can be checked. Always report 'coverage'. A null instructor means none was "
+            "announced. enrolment_not_captured: no section of the term has an enrolled student in the dump "
+            "(taken before registration opened), so enrolled and fill_ratio are null, unknown and not "
+            "zero; capacity_not_captured: capacity is null too; data_quality names what is missing; a "
+            "single 0 in a captured term is real. For the live exam schedule use get_public_exam_schedule."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "course_code": {"type": "string", "description": "Course code, e.g. 'BLG 102E'."},
-                "limit_terms": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 30,
-                    "description": "Only consider this many recent terms (default: all).",
-                },
+                "mode": {"type": "string", "enum": ["term", "search", "exams"]},
+                "term": {"type": ["string", "integer"], "description": "Required for term and exams; default current term for search. " + _TERM},
+                "branch": {"type": "string", "description": "term, exams only. Branch code, e.g. 'BLG'; for term several separated by commas (at most 10)."},
+                "course_code": {"type": "string", "description": "Course code or fragment (exams: exact code)."},
+                "course_name": {"type": "string", "description": "search only: course name fragment."},
+                "instructor": {"type": "string", "description": "term, search only: instructor name fragment."},
+                "day": {"type": "string", "description": "search only: 'Salı', 'Sal', 'Tuesday', 'Tue'."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 500, "description": "Default 40 (term, search) or 100 (exams)."},
             },
-            "required": ["course_code"],
+            "required": ["mode"],
             "additionalProperties": False,
         },
     },
     {
-        "name": "archive_instructor_courses",
-        "title": "Archive: Instructor Courses",
+        "name": "archive_find",
+        "title": "Archive: Find Courses or Instructor",
         "description": (
-            "List the courses one instructor has taught across archived terms, newest "
-            "first. Returns candidate matches when the name is ambiguous."
+            "Search the archive by course or instructor; always report 'coverage'. "
+            "kind='courses': the full course index by code or name fragment across every term ever seen "
+            "(find the exact code archive_course needs); matching ignores case, accents and spacing, and "
+            "the index holds one name per course in its language of instruction; "
+            "kind='instructor': the courses one instructor taught across archived terms, newest first "
+            "(candidate matches when the name is ambiguous). Always report 'coverage'."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "instructor": {"type": "string", "description": "Instructor name or fragment."},
-                "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 40},
+                "kind": {"type": "string", "enum": ["courses", "instructor"]},
+                "query": {"type": "string", "description": "Course code or name fragment, or instructor name or fragment."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100, "description": "Default 20 (courses) or 40 (instructor)."},
             },
-            "required": ["instructor"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "archive_term_sections",
-        "title": "Archive: Term Sections",
-        "description": (
-            "List archived sections for a term, filtered by branch, course code, or "
-            "instructor. Critically, the archive holds terms OBS has not published yet, "
-            "so upcoming-term offerings can be checked instead of guessed. A null instructor "
-            "means none was announced. enrolment_not_captured means no section of the whole "
-            "term has an enrolled student in the dump (taken before registration opened): "
-            "enrolled and fill_ratio are null, unknown and not zero. capacity_not_captured "
-            "means no section of the term has a capacity either: capacity is null too. "
-            "data_quality names what is missing in one line. A single 0 in a captured term "
-            "is a real 0."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "term": {"type": ["string", "integer"], "description": _TERM},
-                "branch": {
-                    "type": "string",
-                    "description": (
-                        "Branch code, e.g. 'BLG'; several separated by commas ('BLG, MAT', at most "
-                        "10). Codes the term's dump does not hold are all named in unknown_branches."
-                    ),
-                },
-                "course_code": {"type": "string", "description": "Course code; implies its branch."},
-                "instructor": {"type": "string", "description": "Instructor name fragment."},
-                "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 40},
-            },
-            "required": ["term"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "archive_fill_rate",
-        "title": "Archive: Fill Rate",
-        "description": (
-            "How full a section got. With a CRN, reads that term's quota time series. "
-            "With a course code, reports capacity vs enrolment across every past section "
-            "so you can judge whether the course reliably fills up; add a term to narrow "
-            "the course answer to that one term (term_filter says which). average_fill_ratio, "
-            "max_fill_ratio and always_fills are null when no section has a usable ratio. "
-            + _CAPTURE +
-            "The CRN note states how old the last snapshot is and whether the archive "
-            "is scanning now (scan_active); the numbers are never live. "
-            "A course whose department code changed keeps its earlier terms under the old code "
-            "(CEN 411E ran as BLG 411E): same_course_other_codes lists such codes, never merged; "
-            "call again with that code for the earlier history."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "crn": {"type": ["string", "integer"], "description": "Section CRN."},
-                "course_code": {"type": "string", "description": "Course code, for historical fill rates."},
-                "term": {
-                    "type": ["string", "integer"],
-                    "description": (
-                        "With a CRN: the term to read (default: archive's current term). With a "
-                        "course code: only this term (default: every term). " + _TERM
-                    ),
-                },
-            },
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "archive_search_courses",
-        "title": "Archive: Search Courses",
-        "description": (
-            "Search the archive's full course index by code or name fragment, across every "
-            "term it has ever seen — not just the active one. Use this to find the exact "
-            "code archive_course_history needs when only a name fragment is known. "
-            "Matching ignores case, accents and spacing ('cen411e', 'yazilim'). The index holds "
-            "one name per course, in its language of instruction: a course taught in English "
-            "(code ending in E) is found by its English name or its code, not by a Turkish "
-            "name. An empty result carries a hint saying so."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "query": {"type": "string", "description": "Course code or name fragment."},
-                "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20},
-            },
-            "required": ["query"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "archive_list_branches",
-        "title": "Archive: List Branches",
-        "description": (
-            "List every branch present in one term's archive dump, with section and course "
-            "counts and the study levels the dump holds ('levels', e.g. LS undergraduate, "
-            "LU graduate). Answers 'does this branch even have a döküm for this term?' "
-            "directly, instead of probing archive_term_sections branch by branch."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "term": {"type": ["string", "integer"], "description": _TERM},
-            },
-            "required": ["term"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "archive_compare_terms",
-        "title": "Archive: Compare Terms",
-        "description": (
-            "Diff one course's sections between two archived terms: instructor turnover, "
-            "section-count delta, and capacity/fill movement, named explicitly rather than "
-            "left for two separate archive_term_sections calls to be compared by eye. "
-            "Read four flags before quoting a number: 'comparable'; 'coverage_differs' "
-            "(the two dumps hold different study levels, listed under 'levels'; only the "
-            "shared levels are compared); 'enrolment_comparison' (a side marked "
-            "enrolment_not_captured has 0 enrolled in every section of the whole term: no "
-            "enrolled count or fill ratio, and not a term with zero students); and "
-            "'capacity_comparison' (a side marked capacity_not_captured has 0 capacity in "
-            "every section of the whole term: total_capacity and capacity_delta are null). "
-            "Each block gives 'comparable', 'not_captured_terms' and a 'reason'; a side's "
-            "'data_quality' names what is missing in one line. Section counts and "
-            "instructors are compared either way."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "course_code": {"type": "string", "description": "Course code, e.g. 'BLG 322E'."},
-                "term_a": {"type": ["string", "integer"], "description": "First term. " + _TERM},
-                "term_b": {"type": ["string", "integer"], "description": "Second term. " + _TERM},
-            },
-            "required": ["course_code", "term_a", "term_b"],
+            "required": ["kind", "query"],
             "additionalProperties": False,
         },
     },

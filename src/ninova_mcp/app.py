@@ -28,6 +28,7 @@ from .app_obs_writes import ObsWriteToolsMixin
 from .app_obs_reads import ObsReadToolsMixin
 from .app_overview import OverviewToolsMixin
 from .app_planning import PlanningToolsMixin
+from .app_reference import ReferenceToolsMixin
 from .app_portal import PortalToolsMixin
 from .app_public import PublicCatalogToolsMixin
 from .app_registration import RegistrationToolsMixin
@@ -71,6 +72,7 @@ class NinovaMcpApp(
     GpaSimulationToolsMixin,
     SearchToolsMixin,
     ArchiveDatasetToolsMixin,
+    ReferenceToolsMixin,
     SeatWatchToolsMixin,
     CalendarExportToolsMixin,
     TableExportToolsMixin,

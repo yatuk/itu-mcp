@@ -116,17 +116,18 @@ class GradeDistributionSizeTests(unittest.TestCase):
             make_app().archive_grade_distribution("TST 101E", limit_terms="çok")  # type: ignore[arg-type]
 
     def test_new_arguments_are_typed_and_described(self) -> None:
-        schema = tool("archive_grade_distribution")["inputSchema"]["properties"]
+        # Merged into archive_course: the per-view defaults (percentages off,
+        # 6 terms) are applied by the dispatcher and named in the description.
+        schema = tool("archive_course")["inputSchema"]["properties"]
         self.assertEqual(schema["include_percentages"]["type"], "boolean")
-        self.assertIs(schema["include_percentages"]["default"], False)
         self.assertTrue(schema["include_percentages"]["description"])
         self.assertEqual(schema["limit_terms"]["type"], "integer")
-        self.assertEqual(schema["limit_terms"]["default"], 6)
+        self.assertIn("grades (default 6)", schema["limit_terms"]["description"])
         self.assertEqual(schema["limit_terms"]["minimum"], 1)
         self.assertTrue(schema["limit_terms"]["description"])
 
     def test_description_says_what_the_notes_used_to_say(self) -> None:
-        description = tool("archive_grade_distribution")["description"]
+        description = tool("archive_course")["description"]
         for phrase in ("include_percentages", "limit_terms", "total_term_count", "counted_total", "not zero"):
             self.assertIn(phrase, description)
 
@@ -137,7 +138,7 @@ class StaticNoteTests(unittest.TestCase):
     def test_list_terms_has_no_constant_note(self) -> None:
         result = make_app().archive_list_terms()
         self.assertNotIn("note", result)
-        self.assertIn("OBS publishes only the active term", tool("archive_list_terms")["description"])
+        self.assertIn("OBS publishes only the active term", tool("archive_meta")["description"])
 
     def test_status_has_no_constant_note(self) -> None:
         self.assertNotIn("note", make_app().archive_status())

@@ -438,7 +438,7 @@ class RegistrationTests(unittest.TestCase):
 
         fake = FakeMcp()
         register_tools(fake, NinovaMcpApp(), sorted(KOVAN_READ_TOOL_NAMES | KOVAN_WRITE_TOOL_NAMES))
-        self.assertTrue(fake.registered["kovan_list"].readOnlyHint)
+        self.assertTrue(fake.registered["kovan_browse"].readOnlyHint)
         self.assertTrue(fake.registered["kovan_delete"].destructiveHint)
         self.assertTrue(fake.registered["kovan_create_share_link"].destructiveHint)
         self.assertFalse(fake.registered["kovan_create_folder"].destructiveHint)

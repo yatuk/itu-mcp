@@ -1,9 +1,14 @@
-"""Campus life tools that need no login: directory, shuttles, buildings, sports, announcements."""
+"""Campus life tools that need no login: directory, shuttles, buildings, sports, announcements.
 
-from __future__ import annotations
+This module does not use ``from __future__ import annotations``: ``campus_info`` is
+registered with real ``Annotated`` types, which give each parameter its schema.
+"""
 
-from typing import Any
+from typing import Annotated, Any, Literal
 
+from pydantic import Field
+
+from .app_reference import _only
 from .public_client import ItuPublicClient
 
 
@@ -44,6 +49,25 @@ class CampusToolsMixin:
     def get_sports_facility_hours(self, facility: str | None = None) -> dict[str, Any]:
         """Read official opening hours for İTÜ sports facilities."""
         return self.itu_public.get_sports_facility_hours(facility)
+
+    def campus_info(
+        self,
+        kind: Annotated[Literal["shuttle", "locations", "sports"], Field(description="shuttle timetables, building codes, or sports facility hours.")],
+        route: Annotated[str | None, Field(description="shuttle only: route name filter.")] = None,
+        day_type: Annotated[str | None, Field(description="shuttle only: page text filter, e.g. hafta içi/hafta sonu.")] = None,
+        query: Annotated[str | None, Field(description="locations only: building code or part of a name, e.g. 'BBB', 'bilgisayar'.")] = None,
+        facility: Annotated[str | None, Field(description="sports only: facility name filter.")] = None,
+    ) -> dict[str, Any]:
+        """Public shuttle timetables, OBS building codes or sports facility opening hours."""
+        allowed = {"shuttle": {"route", "day_type"}, "locations": {"query"}, "sports": {"facility"}}
+        if kind not in allowed:
+            raise ValueError("kind must be one of: shuttle, locations, sports.")
+        _only("campus_info", "kind", kind, allowed[kind], route=route, day_type=day_type, query=query, facility=facility)
+        if kind == "shuttle":
+            return self.get_shuttle_schedule(route=route, day_type=day_type)
+        if kind == "locations":
+            return self.search_campus_locations(query)
+        return self.get_sports_facility_hours(facility)
 
     def get_itu_announcements(
         self,
