@@ -1,6 +1,6 @@
 # Changelog
 
-## Yayınlanmamış
+## v2.0.0
 
 ### Kırıcı değişiklik
 
