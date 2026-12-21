@@ -65,8 +65,10 @@
 | Soru | Kaynak |
 |:---|:---|
 | Bu hafta neler var? | Ninova, Moodle, OBS, fizik havuz, mail |
+| Son baktığımdan beri ne değişti? | Hepsi, tek çağrıda |
 | Hangi derste kaç devamsızlık hakkım kaldı? | OBS, Ninova, fizik havuz |
 | Vize notlarım açıklandı mı? Hepsinden BB alırsam ortalamam kaç olur? | OBS |
+| Bu dersten BA için finalde kaç almalıyım? | OBS, Ninova |
 | Fizik yoklamam ve kısa sınav notlarım nasıl? | Fizik havuz sitesi |
 | Bu dersi geçen yıl kim verdi, kaç kişi AA aldı? | Ders arşivi |
 | Bu CRN'ler çakışıyor mu, hangi şubede yer var? | OBS ders programı |
@@ -164,17 +166,19 @@ Listede olmayan bir asistan kullanıyorsan ve yerel (stdio) MCP sunucusu ekleyeb
 | Grup | Kapsam | Giriş |
 |:---|:---|:---:|
 | `ninova`, `files` | Ödev, duyuru, not, yoklama, ders dosyaları, teslim takibi, ödev yükleme | İTÜ |
-| `obs`, `registration` | Haftalık özet, devamsızlık hakkı, notlar, transkript, program, mezuniyet durumu, kayıt taslağı ve seçmeli gruplar | İTÜ |
+| `obs`, `registration` | Notlar, devamsızlık, transkript, program, mezuniyet durumu, OBS duyuruları, anketler, kayıt geçmişi, kayıt taslağı ve seçmeli gruplar | İTÜ |
 | `moodle` | Moodle dersleri. Fizik, kimya, matematik havuz belgeleri. Fizikte yoklama, kısa sınav ve sınav sonucu | Karma |
-| `portal` | Yemekhane, kampüs kartı, bildirimler, yardım talepleri | İTÜ |
+| `portal` | Yemekhane, kampüs kartı, etkinlik, burs, yurt, staj, bildirimler, yardım talepleri | İTÜ |
 | `kovan` | Kovan dosya bulutu: listeleme, arama, okuma, indirme, kota, paylaşımlar; yükleme, taşıma, çöpe silme, herkese açık bağlantı | İTÜ |
 | `mail` | Tüm klasörlerde arama, yazışma ve ek okuma, taslak, gönderme, yanıtlama ve taşıma | İTÜ |
 | `calendar` | Sınav, quiz ve teslimleri webmail takvimine (CalDAV) yazma; iPhone takvimine bir kez eklenir | Webmail CalDAV |
-| `planning` | GANO simülasyonu, hedef ortalama, çakışma, ön şart ve dönem planı | Karma |
+| `planning` | GANO simülasyonu, finalde gereken not, hedef ortalama, çakışma, ön şart ve dönem planı | Karma |
 | `public`, `campus` | Ders programı, boş kontenjan ve derslik, resmi ders denklikleri, sınav takvimi, rehber, mekik, takvim (.ics) | Yok |
 | `archive` | 2016'dan bugüne açılan dersler, hocalar, doluluk ve not dağılımları | Yok |
-| `library` | Katalog, lisanslı veritabanları, makale arama. Kütüphane hesabı ve ProQuest isteğe bağlı | Karma |
+| `library` | Makale arama ve lisanslı veritabanları. Katalog ve hesap araçları şu an çalışmıyor, site tarayıcı doğrulaması istiyor. ProQuest isteğe bağlı | Karma |
 | `hocametre` | notkutusu.com'daki öğrenci puanları ve şubelerin hocaya göre karşılaştırması | Yok |
+| `itu_sites` | Akademisyen profilleri, yarı zamanlı öğrenci işleri | Yok |
+| `ceremony` | Mezuniyet töreni katılımı ve misafirler | İTÜ |
 
 Araçların tamamı ve parametreleri: [docs/advanced.md](docs/advanced.md#exposed-tools).
 
@@ -182,13 +186,13 @@ Genel bakış için dört araç var. Hangisini ne zaman kullanacağın:
 
 | Soru | Araç |
 |:---|:---|
-| "Güncel bak", "ne değişti?" | `get_digest`: mail, duyuru, not, teslim, yoklama ve fizik havuzu tek çağrıda; önce son kontrolden beri değişenler |
+| "Güncel bak", "ne değişti?" | `get_digest`: mail, duyuru, not, teslim, yoklama ve fizik havuzu tek çağrıda; önce son kontrolden beri değişenler. Okunamayan kaynak varsa en başta söyler |
 | "Bu hafta neyim var?" | `get_week_overview`: tarih sırasıyla teslimler, sınavlar, quizler, devamsızlık riski |
 | Ninova eşitleme geçmişi | `get_updates`: yalnızca kaydedilmiş Ninova değişiklikleri, siteye bağlanmaz |
 | Ninova ana sayfası | `get_dashboard`: yalnızca Ninova'nın kendi özeti |
 
 
-Çoğu araç grubu açık gelir (86 araç). Kapalı gelenler: `archive` (geçmiş dönemler), `library`, `kovan`, `calendar` ve `ceremony` (mezuniyet töreni). Bunları istediğinde aç, kullanmadığın grupları da kapat:
+Çoğu araç grubu açık gelir (114 aracın 90'ı). Kapalı gelenler: `library`, `kovan`, `calendar` ve `ceremony` (mezuniyet töreni). Bunları istediğinde aç, kullanmadığın grupları da kapat:
 
 ```bash
 NINOVA_TOOLSETS=all                  # hepsi
@@ -204,9 +208,22 @@ Hazır akışlar, asistanın destekliyorsa `/` menüsünde çıkar: `weekly_brie
 
 Program senin bilgisayarında çalışır. Arada bize ait bir sunucu yok, kullanım verisi de toplamıyoruz.
 
-İTÜ şifren yalnızca İTÜ'nün giriş, Moodle ve e-posta sunucularına gider. Kütüphane hesabının şifresi ayrıdır. Onu kütüphane kataloğu kullanır, ProQuest'i açtıysan bir de İTÜ'nün OpenAthens giriş sayfası.
+İTÜ şifren yalnızca İTÜ'nün giriş, Moodle ve e-posta sunucularına, `kovan` grubunu açtıysan bir de Kovan'a gider. Kütüphane hesabının şifresi ayrıdır. Onu kütüphane kataloğu kullanır, ProQuest'i açtıysan bir de İTÜ'nün OpenAthens giriş sayfası.
 
-Hesabında değişiklik yapabilen araçlar ödev yükleme, kayıt taslağı kaydetme ve mail yazma. Ödev yüklemeden, taslağı değiştirmeden ve mail göndermeden önce ne yapacağını gösterip sana sorar. Kayıt taslağı kapalı gelir, `NINOVA_OBS_REGISTRATION_WRITES=1` ile açılır. Mail yazmayı istemezsen `NINOVA_MAIL_WRITES=0` ile kapat. Kovan'da dosya değiştiren araçlar (yükleme, taşıma, silme, bağlantı) da açık gelir ve önce önizleme gösterir; `NINOVA_KOVAN_WRITES=0` ile kapanır. Asistanında `mail_send` için "her zaman izin ver" seçme, çünkü asistan yabancılardan gelen mailleri de okuyor. Mailleri kalıcı olarak silmez, ders kaydı yapmaz.
+Hesabında değişiklik yapan araçlar önce ne yapacağını gösterir, sonra onayını ister:
+
+| Ne yapar | Baştan | Ayarı |
+|:---|:---|:---|
+| Ödev yükleme | Açık | |
+| Mail gönderme, taslak, taşıma | Açık | `NINOVA_MAIL_WRITES=0` kapatır |
+| Kovan'da yükleme, taşıma, silme, paylaşım bağlantısı | Grup kapalı | `NINOVA_KOVAN_WRITES=0` kapatır |
+| OBS iletişim bilgisi ve fotoğraf | Açık | `NINOVA_OBS_PROFILE_WRITES=0` kapatır |
+| Mezuniyet töreni katılımı ve misafirler | Grup kapalı | `NINOVA_OBS_CEREMONY_WRITES=0` kapatır |
+| Kayıt taslağını silme | Açık | `NINOVA_OBS_REGISTRATION_WRITES=0` kapatır |
+| Kayıt taslağını kaydetme | Kapalı | `NINOVA_OBS_REGISTRATION_WRITES=1` açar |
+| Gerçek ders kaydı | Kapalı | `NINOVA_OBS_REGISTRATION_SUBMIT=1` açar |
+
+Kovan'a yalnızca programın kendi `downloads` klasöründeki dosyalar yüklenir. Mailleri kalıcı olarak silmez. Asistanında `mail_send` için "her zaman izin ver" seçme, çünkü asistan yabancılardan gelen mailleri de okuyor.
 
 Bazı araçlar İTÜ dışındaki sitelere de sorgu atar. Hiçbirine İTÜ şifren gitmez:
 
@@ -229,6 +246,7 @@ Ayrıntılar: [docs/security.md](docs/security.md). Güvenlik açığı için [�
 |:---|:---|
 | Ne olduğunu bilmiyorum | `itu-mcp doctor --online` |
 | `itu-mcp` komutu bulunamadı | `pipx ensurepath` çalıştır, yeni terminal aç |
+| OBS oturumu düştü | Kendisi bir kez yeniden giriş yapar. Yine olmazsa asistana "oturumu yenile" de, OBS'nin tarayıcıda açıldığına bak |
 | Giriş başarısız | Kullanıcı adını tam e-posta olarak yaz: `ad.soyad@itu.edu.tr` |
 | Asistan araçları görmüyor | Asistanı tamamen kapatıp aç, olmazsa komutun tam yolunu yaz |
 
@@ -257,7 +275,7 @@ itu-mcp setup
 itu-mcp connect
 ```
 
-It works with the clients listed [above](#asistanını-bağla) and any other client that supports local stdio servers. Uploading an assignment asks for confirmation first. Sending mail needs your approval of a preview, and saving a registration draft is off until you enable it. There is no telemetry. Your İTÜ password is sent only to İTÜ's own sign-in, Moodle and mail servers. See [installation](docs/installation.md), [advanced usage](docs/advanced.md) and [security](docs/security.md).
+It works with the clients listed [above](#asistanını-bağla) and any other client that supports local stdio servers. Uploading an assignment asks for confirmation first. Sending mail needs your approval of a preview, and saving a registration draft or registering for courses is off until you enable it. There is no telemetry. Your İTÜ password is sent only to İTÜ's own sign-in, Moodle and mail servers, and to Kovan if you turn that group on. See [installation](docs/installation.md), [advanced usage](docs/advanced.md) and [security](docs/security.md).
 
 ## Teşekkür
 

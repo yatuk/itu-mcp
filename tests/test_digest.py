@@ -197,6 +197,69 @@ class DigestChangeTests(DigestCase):
         self.assertEqual(result["sources"]["attendance"]["status"], "error")
         self.assertEqual(result["sources"]["ninova"]["status"], "ok")
 
+    def test_a_failed_source_leads_the_headline(self) -> None:
+        self.app.pool_get_physics_record = lambda section: {"results": []}
+        self.app.obs_get_announcements = lambda limit: {"announcements": []}
+        self.run_digest()
+        self.assertEqual(self.run_digest()["changes"]["headline"], "Son özetten bu yana değişiklik yok.")
+        self.app.get_attendance_overview = lambda: (_ for _ in ()).throw(RuntimeError("Synthetic outage"))
+        self.app.obs_fails = True
+        self.assertEqual(
+            self.run_digest()["changes"]["headline"],
+            "1 kaynak okunamadı (yoklama), 1 kaynak eksik okundu (OBS notları); değişiklikler eksik olabilir. "
+            "Okunan kaynaklarda değişiklik yok.",
+        )
+
+    def test_a_grade_entered_while_obs_fails_is_new_in_the_next_good_digest(self) -> None:
+        self.run_digest()
+        resolve = self.app.obs.resolve_semester
+        self.app.obs.resolve_semester = lambda _: (_ for _ in ()).throw(RuntimeError("Could not obtain OBS JWT"))
+        self.app.letters = [{"crn": "11", "harfNotu": "BA"}]
+        failed = self.run_digest()
+        self.assertEqual(failed["sources"]["obs_grades"]["status"], "error")
+        self.assertEqual(failed["changes"]["new_grades"], [])
+        self.app.obs.resolve_semester = resolve
+        self.assertEqual([item["value"] for item in self.run_digest()["changes"]["new_grades"]], ["BA"])
+        self.assertEqual(self.run_digest()["changes"]["new_grades"], [])
+
+    def test_attendance_obs_could_not_read_is_not_new_afterwards(self) -> None:
+        self.run_digest()
+        good = self.app.get_attendance_overview
+        self.app.get_attendance_overview = lambda: {
+            "courses": [{"course": "Sentetik Ders", "crn": "11", "obs": {"status": "unavailable"}}],
+            "errors": [{"source": "obs", "crn": "11", "error": "Could not obtain OBS JWT"}],
+        }
+        self.assertEqual(self.run_digest()["sources"]["attendance"]["status"], "partial")
+        self.app.get_attendance_overview = good
+        self.assertEqual(self.run_digest()["changes"]["new_attendance"], [])
+        # A Ninova page error loses no attendance record, so the source still counts as read.
+        self.app.get_attendance_overview = lambda: {**good(), "errors": [{"source": "ninova", "error": "x"}]}
+        self.assertEqual(self.run_digest()["sources"]["attendance"]["status"], "ok")
+
+    def test_a_failed_source_keeps_its_window_open(self) -> None:
+        days: list[str] = []
+
+        def search(client, **kwargs):
+            if kwargs.get("sender") != "turnitin":
+                days.append(kwargs["since"])
+                if self.mail_fails:
+                    raise RuntimeError("Synthetic mail outage")
+            return {"messages": [], "matched_count": 0, "returned_count": 0}
+
+        def at(moment: str, *, fails: bool) -> dict:
+            self.mail_fails = fails
+            with patch("ninova_mcp.mail_search.search", side_effect=search), patch(
+                "ninova_mcp.digest.utc_now_iso", return_value=moment,
+            ):
+                return digest.build_digest(self.app)
+
+        at("2030-12-01T09:00:00+00:00", fails=False)
+        failed = at("2030-12-05T09:00:00+00:00", fails=True)
+        self.assertEqual(failed["sources"]["mail"]["last_read_at"], "2030-12-01T09:00:00+00:00")
+        at("2030-12-08T09:00:00+00:00", fails=False)
+        at("2030-12-09T09:00:00+00:00", fails=False)
+        self.assertEqual(days[1:], ["2030-12-01", "2030-12-01", "2030-12-08"])
+
     def test_mail_switch_is_respected(self) -> None:
         with patch.dict(os.environ, {"NINOVA_DISABLED_TOOLSETS": "mail"}), patch("ninova_mcp.mail_search.search") as search:
             result = digest.build_digest(self.app)

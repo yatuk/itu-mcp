@@ -34,7 +34,7 @@ DEFAULT_ALIAS = "default"
 # On when NINOVA_TOOLSETS is not set. Keep it under Windsurf's limit of 100 tools.
 DEFAULT_TOOLSETS = (
     "core", "ninova", "files", "obs", "mail", "planning", "moodle",
-    "registration", "portal", "public", "campus", "itu_sites", "hocametre",
+    "registration", "portal", "public", "campus", "itu_sites", "hocametre", "archive",
 )
 
 

@@ -6,6 +6,9 @@ exchanges them for a short-lived JWT via ``/ogrenci/auth/jwt``.
 
 from __future__ import annotations
 
+import base64
+import json
+import math
 import os
 import time
 from typing import Any
@@ -29,6 +32,10 @@ JWT_PATH = "/ogrenci/auth/jwt"
 # A stale SSO session is renewed with a full sign-in at most this often, so a
 # login page that keeps coming back cannot make the password go out repeatedly.
 JWT_RELOGIN_COOLDOWN_SECONDS = 300.0
+# A new token is fetched this long before the old one expires.
+JWT_EXPIRY_MARGIN_SECONDS = 60.0
+# These say OBS is busy or down, not that the session died: signing in again would not help.
+_OUTAGE_STATUSES = frozenset({429, 502, 503, 504})
 STUDENT_HOME = "/ogrenci/"
 
 
@@ -128,30 +135,36 @@ class ObsSessionCore:
             not force
             and self._jwt
             and self._jwt_obtained_at is not None
-            and (now - self._jwt_obtained_at) < self._jwt_ttl_seconds
+            and now < self._jwt_good_until(self._jwt, self._jwt_obtained_at)
         ):
             return self._jwt
 
         self.ninova.ensure_logged_in()
         self._open_student_home()
         response = self._safe_request("GET", self.base_url + JWT_PATH, timeout=30)
+        renewed = False
         if self._is_stale_sso_answer(response) and self._may_relogin(now):
             # The Ninova session can look alive while the İTÜ SSO session
-            # behind OBS has expired: OBS then redirects the token request to
-            # the sign-in page. A full sign-in renews both, once.
+            # behind OBS has expired: OBS then answers the token request with
+            # the sign-in page, an empty body or an error status. A full
+            # sign-in renews both, once. Every OBS-backed tool shares this
+            # client, so one renewal serves them all.
+            renewed = True
             self._jwt_relogin_at = now
             self.ninova.login(force=True)
             self._open_student_home()
             response = self._safe_request("GET", self.base_url + JWT_PATH, timeout=30)
-        token = self._jwt_from_response(response)
+        token = self._jwt_from_response(response, renewed=renewed, now=now)
         self._jwt = token
         self._jwt_obtained_at = now
         return token
 
     def _is_stale_sso_answer(self, response: requests.Response) -> bool:
-        """The token request ended on the SSO sign-in page instead of a token."""
-        if response.status_code != 200 or not response.text.strip():
+        """The token request got no token for a reason a new sign-in can fix."""
+        if response.status_code in _OUTAGE_STATUSES:
             return False
+        if response.status_code != 200 or not response.text.strip():
+            return True
         token = response.text.strip().strip('"')
         return token.count(".") < 2 or self._looks_like_obs_login_page(response)
 
@@ -159,12 +172,37 @@ class ObsSessionCore:
         last = self._jwt_relogin_at
         return last is None or now - last >= JWT_RELOGIN_COOLDOWN_SECONDS
 
-    def _jwt_from_response(self, response: requests.Response) -> str:
+    def _jwt_good_until(self, token: str, obtained_at: float) -> float:
+        """When to replace the token: its own expiry (less a margin) or the configured age."""
+        limit = obtained_at + self._jwt_ttl_seconds
+        expiry = _jwt_expiry(token)
+        # An expiry at or before the time it was obtained means the clocks
+        # differ; following it would fetch a token for every request.
+        if expiry is not None and expiry - JWT_EXPIRY_MARGIN_SECONDS > obtained_at:
+            limit = min(limit, expiry - JWT_EXPIRY_MARGIN_SECONDS)
+        return limit
+
+    def _renewal_note(self, *, renewed: bool, now: float) -> str:
+        """What was already tried, and what is left for the user to do."""
+        if renewed:
+            return (
+                "The session was renewed automatically and the request repeated, without success. "
+                "OBS may be down: open https://obs.itu.edu.tr/ogrenci/ in a browser to check, and try again later."
+            )
+        wait = JWT_RELOGIN_COOLDOWN_SECONDS - (now - self._jwt_relogin_at) if self._jwt_relogin_at is not None else 0
+        if wait > 0:
+            return (
+                "The session was already renewed automatically a short while ago; the next automatic sign-in "
+                f"is allowed in {math.ceil(wait)} s. Call refresh_session to sign in now."
+            )
+        return "OBS looks busy or down. Try again in a few minutes."
+
+    def _jwt_from_response(self, response: requests.Response, *, renewed: bool, now: float) -> str:
         """The token in the JWT endpoint's answer, or an auth error when it holds none."""
         if response.status_code != 200 or not response.text.strip():
             raise NinovaAuthError(
-                "Could not obtain OBS JWT. Log in via Ninova credentials and open "
-                "https://obs.itu.edu.tr/ogrenci/ in a browser to verify access."
+                f"Could not obtain OBS JWT (HTTP {response.status_code}). "
+                + self._renewal_note(renewed=renewed, now=now)
             )
         token = response.text.strip().strip('"')
         # A dead Ninova session can make this endpoint return the SSO login
@@ -173,8 +211,8 @@ class ObsSessionCore:
         # contains 2+ literal dots), so the login-page shape is checked too.
         if token.count(".") < 2 or self._looks_like_obs_login_page(response):
             raise NinovaAuthError(
-                "OBS returned a login page instead of a JWT. The İTÜ SSO session is "
-                "stale; call refresh_session and try again."
+                "OBS returned a login page instead of a JWT. "
+                + self._renewal_note(renewed=renewed, now=now)
             )
         return token
 
@@ -239,6 +277,16 @@ class ObsSessionCore:
                 "https://obs.itu.edu.tr/ogrenci/."
             )
         return response
+
+
+def _jwt_expiry(token: str) -> float | None:
+    """The ``exp`` claim of a JWT, read without checking the signature, or ``None``."""
+    try:
+        payload = token.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+        return float(claims["exp"])
+    except (IndexError, KeyError, TypeError, ValueError):
+        return None
 
 
 def _decoded_body(response: requests.Response) -> Any:

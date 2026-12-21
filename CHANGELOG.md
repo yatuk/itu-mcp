@@ -1,5 +1,24 @@
 # Changelog
 
+## v2.2.0
+
+### Düzeltmeler
+
+- OBS oturumu bayatlayınca "Could not obtain OBS JWT" hatası çıkıyor, `refresh_session` elle çağrılana kadar OBS
+  araçları çalışmıyordu. OBS boş ya da hatalı cevap verdiğinde de artık bir kez yeniden giriş yapılıp istek
+  tekrarlanıyor. Şifre en fazla 5 dakikada bir gönderiliyor, OBS'nin kendisi kapalıysa hiç gönderilmiyor
+- OBS anahtarı kendi süresi dolmadan bir dakika önce yenileniyor
+- Hata mesajı oturumun yenilenip yenilenmediğini ve ne yapılacağını söylüyor
+- `get_digest` okunamayan kaynak varken "değişiklik yok" demiyor; başlık hangi kaynakların okunamadığıyla başlıyor
+- `get_digest` okunamayan bir kaynağın süresini ilerletmiyor: o arada gelen mail ve duyurular sonraki özette
+  çıkıyor. OBS'nin okuyamadığı yoklama kayıtları sonradan "yeni" görünmüyor
+
+### İyileştirmeler
+
+- `archive` grubu (geçmiş dönemler: kim verdi, doluluk, not dağılımı) varsayılan olarak açık. Varsayılan araç
+  sayısı 90
+- README güncellendi: hangi aracın hesabında değişiklik yaptığı ve ayarı tek tabloda
+
 ## v2.1.0
 
 ### İyileştirmeler

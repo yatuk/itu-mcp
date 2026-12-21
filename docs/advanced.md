@@ -125,20 +125,23 @@ only the groups you need. Each tool belongs to exactly one group:
 | `library` | 8 | Catalog search, availability, account, loans |
 | `archive` | 4 | Course archive: history, instructors, fill rates, grade distribution |
 | `kovan` | 9 | İTÜ Kovan file cloud: list, search, read, download, quota, shares; upload, folders, move, delete and public links (writes on by default, `NINOVA_KOVAN_WRITES=0` switches them off) |
-| `mail` | 9 | Read-only ITU Mail |
+| `mail` | 9 | İTÜ Mail: search, read, attachments; drafts, sending and moving after a preview (`NINOVA_MAIL_WRITES=0` switches these off) |
 | `calendar` | 3 | Write exams, quizzes and deadlines into a CalDAV calendar (İTÜ webmail, iPhone) |
+| `moodle` | 7 | Moodle courses, announcements and files; physics, chemistry and maths pool documents; physics pool record |
+| `hocametre` | 2 | No login: instructor ratings from notkutusu.com |
+| `ceremony` | 4 | OBS graduation ceremony: attendance, guests, tickets |
 
 ```bash
 export NINOVA_TOOLSETS="all"                     # every group
-export NINOVA_TOOLSETS="default,kovan,archive"   # the default groups plus two
+export NINOVA_TOOLSETS="default,kovan,calendar"  # the default groups plus two
 export NINOVA_TOOLSETS="ninova,obs,archive"      # publish only these groups
 export NINOVA_DISABLED_TOOLSETS="library,mail"   # or: switch these off
 ```
 
-- With neither variable set, the local server publishes 86 tools: `core`
+- With neither variable set, the local server publishes 90 tools: `core`
   (diagnostics, `get_digest`, `get_week_overview`), `ninova`, `files`, `obs`, `mail`,
-  `planning`, `moodle`, `registration`, `portal`, `public`, `campus`, `itu_sites` and
-  `hocametre`. Off by default: `archive`, `library`, `kovan`, `calendar`, `ceremony`. Each tool's schema is sent to the model, and clients with a hard
+  `planning`, `moodle`, `registration`, `portal`, `public`, `campus`, `itu_sites`,
+  `hocametre` and `archive`. Off by default: `library`, `kovan`, `calendar`, `ceremony`. Each tool's schema is sent to the model, and clients with a hard
   tool limit (VS Code Copilot 128, Windsurf 100, Cursor less) work better with fewer tools.
   `all` and `default` can be combined with group names. Earlier versions published every
   group; set `NINOVA_TOOLSETS=all` for that.
@@ -389,7 +392,9 @@ own routes such as `/Sinif/<id>.<id>/Notlar`, `/MesajPanosu`, `/Yoklama`, and
   entered attendance, new assignments and new Turnitin digital receipts (from mail headers only).
   The current summary follows. Each source is read on its own; `sources` gives `ok`, `partial`,
   `error`, `skipped` (no registered FIZ course, so the physics pool is not read) or
-  `switched_off` per source, and a failing source keeps its previous snapshot entries.
+  `switched_off` per source. The headline names the sources that failed or were read in part. A failing
+  source keeps its previous snapshot entries and its own window (`last_read_at`), so what arrived
+  while it was failing is reported by the next digest that can read it.
   The first call stores a baseline only. The snapshot is `<state>/digest-state.json`, written
   owner-only. Not served on the remote HTTP transport, since it reads mail.
 - `search_content(query, course, kinds, limit, offset)`: search the local index of content

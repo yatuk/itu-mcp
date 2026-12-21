@@ -11,7 +11,9 @@ compares against it: new grades, new and edited announcements, moved
 deadlines, newly entered attendance, new assignments and new Turnitin
 receipts. A source that fails keeps its previous snapshot entries, so a
 failure is never reported as everything disappearing, and a source read for
-the first time only sets its baseline.
+the first time only sets its baseline. The time a source was last read in full
+is stored per source, so what arrived while it was failing still shows up in
+the next digest that can read it.
 """
 
 from __future__ import annotations
@@ -205,11 +207,39 @@ _HEADLINE_LABELS = (
 )
 
 
-def headline(changes: dict[str, list[dict[str, Any]]], *, baseline: bool) -> str:
+_SOURCE_LABELS = {
+    "ninova": "Ninova",
+    "moodle_events": "Moodle takvimi",
+    "moodle_announcements": "Moodle duyuruları",
+    "obs_announcements": "OBS duyuruları",
+    "obs_grades": "OBS notları",
+    "attendance": "yoklama",
+    "physics_pool": "Fizik havuzu",
+    "mail": "mail",
+    "turnitin": "Turnitin makbuzları",
+}
+
+
+def headline(
+    changes: dict[str, list[dict[str, Any]]], *, baseline: bool, sources: dict[str, dict[str, Any]] | None = None,
+) -> str:
+    """One line on what changed, led by the sources that could not be read."""
+    def named(status: str) -> list[str]:
+        return [_SOURCE_LABELS.get(name, name) for name, item in (sources or {}).items() if item["status"] == status]
+
+    failed, partial = named("error"), named("partial")
+    missing = []
+    if failed:
+        missing.append(f"{len(failed)} kaynak okunamadı ({', '.join(failed)})")
+    if partial:
+        missing.append(f"{len(partial)} kaynak eksik okundu ({', '.join(partial)})")
+    lead = f"{', '.join(missing)}; değişiklikler eksik olabilir. " if missing else ""
     if baseline:
-        return "İlk özet: karşılaştırma için kayıt alındı, değişiklikler bir sonraki çağrıdan itibaren görünür."
+        return lead + "İlk özet: karşılaştırma için kayıt alındı, değişiklikler bir sonraki çağrıdan itibaren görünür."
     parts = [f"{len(changes[key])} {label}" for key, label in _HEADLINE_LABELS if changes.get(key)]
-    return ", ".join(parts) if parts else "Son özetten bu yana değişiklik yok."
+    if parts:
+        return lead + ", ".join(parts)
+    return lead + ("Okunan kaynaklarda değişiklik yok." if missing else "Son özetten bu yana değişiklik yok.")
 
 
 # -- state --------------------------------------------------------------------
@@ -454,6 +484,10 @@ def _attendance(app: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     }
     if overview.get("errors"):
         section["errors"] = overview["errors"]
+        # A record that could not be read is not a record that went away. A
+        # Ninova page only sizes the term, so its error loses no record.
+        if any(error.get("source") in {"obs", "physics_pool"} for error in overview["errors"]):
+            raise _Partial(section, {"attendance": records})
     return section, {"attendance": records}
 
 
@@ -534,7 +568,24 @@ def build_digest(
     since_moment = parse_since(since) or parse_since((previous or {}).get("taken_at")) or (
         datetime.now(tz=UTC) - timedelta(days=DEFAULT_LOOKBACK_DAYS)
     )
-    since_day = since_moment.astimezone(TURKIYE).date().isoformat()
+    seen_before = set((previous or {}).get("sources_seen") or [])
+    # When each source was last read in full. A state file from before this
+    # was stored only knows the time of the digest.
+    read_at: dict[str, str] = {
+        name: (previous or {}).get("taken_at") for name in seen_before if (previous or {}).get("taken_at")
+    }
+    read_at.update((previous or {}).get("source_read_at") or {})
+
+    def since_for(name: str) -> datetime:
+        """The start of a source's window: earlier than the last digest when it failed then."""
+        if parse_since(since):
+            return since_moment
+        last_read = parse_since(read_at.get(name))
+        return min(last_read, since_moment) if last_read else since_moment
+
+    def since_day(name: str) -> str:
+        return since_for(name).astimezone(TURKIYE).date().isoformat()
+
 
     loaders: dict[str, Callable[[], tuple[dict[str, Any], dict[str, Any]]]] = {
         "ninova": lambda: _ninova(app, days=days, refresh=refresh, include_past_terms=include_past_terms),
@@ -558,8 +609,8 @@ def build_digest(
     if mail_off:
         sources["mail"] = sources["turnitin"] = {"status": "switched_off" if include_mail else "skipped"}
     else:
-        loaders["mail"] = lambda: _mail(app, since_day=since_day)
-        loaders["turnitin"] = lambda: _turnitin(app, since_day=since_day)
+        loaders["mail"] = lambda: _mail(app, since_day=since_day("mail"))
+        loaders["turnitin"] = lambda: _turnitin(app, since_day=since_day("turnitin"))
 
     entries: dict[str, dict[str, dict[str, Any]]] = {category: {} for category in CATEGORIES}
     warnings: list[str] = []
@@ -573,7 +624,9 @@ def build_digest(
             warnings.append(f"{name}: read in part, see summary.{name}.errors.")
         except Exception as exc:
             section, found = {}, {}
-            sources[name] = {"status": "error", "error": (str(exc) or type(exc).__name__)[:300]}
+            sources[name] = {
+                "status": "error", "error": (str(exc) or type(exc).__name__)[:300], "last_read_at": read_at.get(name),
+            }
             warnings.append(f"{name}: {sources[name]['error']}")
         sections[name] = section
         for category, items in found.items():
@@ -588,7 +641,6 @@ def build_digest(
             if status != "ok" and key not in entries[category]:
                 entries[category][key] = record
 
-    seen_before = set((previous or {}).get("sources_seen") or [])
     read_now = {name for name, source in sources.items() if source["status"] in {"ok", "partial"}}
     changes = compute_changes(previous, entries, comparable_sources=read_now & seen_before)
     baseline = previous is None
@@ -600,6 +652,7 @@ def build_digest(
         "version": DIGEST_STATE_VERSION,
         "taken_at": now,
         "sources_seen": sorted(seen_before | read_now),
+        "source_read_at": {**read_at, **{name: now for name, item in sources.items() if item["status"] == "ok"}},
         "entries": entries,
     })
 
@@ -612,7 +665,7 @@ def build_digest(
             moment = parse_since(stamp)
         except ValueError:
             moment = None
-        if moment is not None and moment >= since_moment:
+        if moment is not None and moment >= since_for(str(record.get("source"))):
             recent.append((moment, _public(record)))
     recent.sort(key=lambda pair: pair[0], reverse=True)
 
@@ -629,7 +682,7 @@ def build_digest(
             summary[name] = sections[name]
 
     return {
-        "changes": {"headline": headline(changes, baseline=baseline), **changes},
+        "changes": {"headline": headline(changes, baseline=baseline, sources=sources), **changes},
         "baseline_created": baseline,
         "previous_digest_at": (previous or {}).get("taken_at"),
         "digest_at": now,

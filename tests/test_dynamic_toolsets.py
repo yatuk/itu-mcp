@@ -112,29 +112,29 @@ class DynamicToolsetsTests(unittest.TestCase):
         self.assertFalse(kovan["can_enable"])
 
     def test_enable_adds_tools_and_sends_list_changed(self) -> None:
-        archive = set(TOOLSETS["archive"][1])
-        session = run_session(build_stdio_server(), [("enable_toolset", {"name": "Archive"})])
+        library = set(TOOLSETS["library"][1])
+        session = run_session(build_stdio_server(), [("enable_toolset", {"name": "Library"})])
         self.assertTrue(session.capabilities.tools.listChanged)
-        self.assertFalse(archive & set(session.tools_before))
+        self.assertFalse(library & set(session.tools_before))
         result = payload(session.results[0])
-        self.assertEqual(result["toolset"], "archive")
-        self.assertEqual(set(result["tools_added"]), archive)
+        self.assertEqual(result["toolset"], "library")
+        self.assertEqual(set(result["tools_added"]), library)
         self.assertFalse(result["already_enabled"])
         self.assertTrue(result["list_changed_sent"])
-        self.assertIn("NINOVA_TOOLSETS=default,archive", result["note"])
+        self.assertIn("NINOVA_TOOLSETS=default,library", result["note"])
         self.assertIn("restart the client", result["note"])
-        self.assertLessEqual(archive, set(session.tools_after))
+        self.assertLessEqual(library, set(session.tools_after))
         changed = [n for n in session.notifications if isinstance(n, types.ToolListChangedNotification)]
         self.assertEqual(len(changed), 1)
 
     def test_enabled_tool_is_callable_and_listed_afterwards(self) -> None:
         session = run_session(
             build_stdio_server(),
-            [("enable_toolset", {"name": "archive"}), ("list_toolsets", {})],
+            [("enable_toolset", {"name": "library"}), ("list_toolsets", {})],
         )
-        archive = next(i for i in payload(session.results[1])["toolsets"] if i["name"] == "archive")
-        self.assertTrue(archive["enabled"])
-        self.assertFalse(archive["can_enable"])
+        library = next(i for i in payload(session.results[1])["toolsets"] if i["name"] == "library")
+        self.assertTrue(library["enabled"])
+        self.assertFalse(library["can_enable"])
 
     def test_enabling_an_on_group_adds_nothing_and_sends_nothing(self) -> None:
         session = run_session(build_stdio_server(), [("enable_toolset", {"name": "ninova"})])
@@ -164,7 +164,7 @@ class DynamicToolsetsTests(unittest.TestCase):
         with self.assertRaises(ToolsetError) as caught:
             app.enable_toolset("nope")
         self.assertIn("Valid toolsets:", str(caught.exception))
-        self.assertIn("archive", str(caught.exception))
+        self.assertIn("library", str(caught.exception))
 
     def test_unknown_name_over_the_protocol_is_an_error(self) -> None:
         session = run_session(build_stdio_server(), [("enable_toolset", {"name": "nope"})])
@@ -174,13 +174,13 @@ class DynamicToolsetsTests(unittest.TestCase):
     def test_without_a_running_server_enabling_is_refused(self) -> None:
         app = NinovaMcpApp()
         with self.assertRaises(ToolsetError):
-            app.enable_toolset("archive")
+            app.enable_toolset("library")
         with self.assertRaises(ToolsetError) as caught:
             app.enable_toolset("nope")
         self.assertIn("Valid toolsets:", str(caught.exception))
         listing = {i["name"]: i["enabled"] for i in app.list_toolsets()["toolsets"]}
         self.assertTrue(listing["core"])
-        self.assertFalse(listing["archive"])
+        self.assertFalse(listing["library"])
 
 
 if __name__ == "__main__":

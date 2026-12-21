@@ -8,6 +8,7 @@ asserted and nothing reaches the network.
 from __future__ import annotations
 
 import base64
+import json
 import os
 import stat
 import tempfile
@@ -172,19 +173,61 @@ class JwtTests(unittest.TestCase):
         client._jwt = TOKEN
         self.assertEqual(client._get_jwt(), "new.to.ken")
 
-    def test_failed_or_empty_answer(self) -> None:
+    def test_failed_or_empty_answer_signs_in_once_and_asks_again(self) -> None:
         for answer in (response(500, TOKEN), response(200, "  \n"), response(401, "")):
             with self.subTest(status=answer.status_code):
-                client, _ = obs_with([response(), answer], token=False)
+                client, ninova = obs_with([response(), answer, response(), response(body="new.to.ken")], token=False)
+                self.assertEqual(client._get_jwt(), "new.to.ken")
+                self.assertEqual(ninova.calls.count(("login", (), {"force": True})), 1)
+
+    def test_failed_or_empty_answer_after_the_new_sign_in(self) -> None:
+        for answer in (response(500, TOKEN), response(200, "  \n"), response(401, "")):
+            with self.subTest(status=answer.status_code):
+                client, ninova = obs_with([response(), answer, response(), answer], token=False)
                 with self.assertRaises(NinovaAuthError) as caught:
                     client._get_jwt()
                 self.assertEqual(
                     str(caught.exception),
-                    "Could not obtain OBS JWT. Log in via Ninova credentials and open "
-                    "https://obs.itu.edu.tr/ogrenci/ in a browser to verify access.",
+                    f"Could not obtain OBS JWT (HTTP {answer.status_code}). The session was renewed automatically "
+                    "and the request repeated, without success. OBS may be down: open "
+                    "https://obs.itu.edu.tr/ogrenci/ in a browser to check, and try again later.",
                 )
+                self.assertEqual(ninova.calls.count(("login", (), {"force": True})), 1)
                 self.assertIsNone(client._jwt)
                 self.assertIsNone(client._jwt_obtained_at)
+
+    def test_the_password_is_not_sent_again_inside_the_cooldown(self) -> None:
+        dead = [response(), response(401, "")]
+        client, ninova = obs_with([*dead, *dead, *dead, *dead, *dead], token=False)
+        with patch("time.time", return_value=5000.0), self.assertRaises(NinovaAuthError):
+            client._get_jwt()
+        with patch("time.time", return_value=5100.0):
+            with self.assertRaisesRegex(NinovaAuthError, "allowed in 200 s. Call refresh_session"):
+                client._get_jwt()
+        self.assertEqual(ninova.calls.count(("login", (), {"force": True})), 1)
+        with patch("time.time", return_value=5300.0), self.assertRaises(NinovaAuthError):
+            client._get_jwt()
+        self.assertEqual(ninova.calls.count(("login", (), {"force": True})), 2)
+
+    def test_an_outage_does_not_send_the_password(self) -> None:
+        for status in (429, 502, 503, 504):
+            with self.subTest(status=status):
+                client, ninova = obs_with([response(), response(status, "")], token=False)
+                with self.assertRaisesRegex(NinovaAuthError, "busy or down"):
+                    client._get_jwt()
+                self.assertNotIn(("login", (), {"force": True}), ninova.calls)
+
+    def test_a_token_is_replaced_before_its_own_expiry(self) -> None:
+        def token(exp: Any) -> str:
+            body = base64.urlsafe_b64encode(json.dumps({"exp": exp}).encode()).decode().rstrip("=")
+            return f"aa.{body}.cc"
+
+        client, _ = obs_with(token=False)
+        self.assertEqual(client._jwt_good_until(token(5600), 5000.0), 5540.0)
+        self.assertEqual(client._jwt_good_until(token(99999), 5000.0), 6500.0)
+        # A clock that is off, or a token that says nothing, leaves the configured age.
+        for other in (token(4000), token("x"), TOKEN, "nodots"):
+            self.assertEqual(client._jwt_good_until(other, 5000.0), 6500.0)
 
     def test_answer_that_is_not_a_token(self) -> None:
         html = "<html><script src='a.b.js'></script>login page</html>"
@@ -198,8 +241,9 @@ class JwtTests(unittest.TestCase):
                 self.assertIn(("login", (), {"force": True}), ninova.calls)
                 self.assertEqual(
                     str(caught.exception),
-                    "OBS returned a login page instead of a JWT. The İTÜ SSO session is "
-                    "stale; call refresh_session and try again.",
+                    "OBS returned a login page instead of a JWT. The session was renewed automatically "
+                    "and the request repeated, without success. OBS may be down: open "
+                    "https://obs.itu.edu.tr/ogrenci/ in a browser to check, and try again later.",
                 )
                 self.assertIsNone(client._jwt)
 

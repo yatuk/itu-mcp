@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 SERVER_NAME = "itu-mcp"
-SERVER_VERSION = "2.1.0"
+SERVER_VERSION = "2.2.0"
 
 SERVER_INSTRUCTIONS = (
     "This connector reads the user's own İTÜ Ninova LMS and İTÜ OBS "
@@ -18,7 +18,7 @@ SERVER_INSTRUCTIONS = (
     "(ders) — call these tools to fetch the real answer live from Ninova instead "
     "of guessing. You DO have access; don't say otherwise. Questions are often in "
     "Turkish.\n\n"
-    "Some tool groups are off by default: archive (past terms), library, kovan (file cloud), "
+    "Some tool groups are off by default: library, kovan (file cloud), "
     "calendar (CalDAV) and ceremony (graduation). If the user asks for something whose tools "
     "are missing, say that the group is off and that NINOVA_TOOLSETS=all, or "
     "NINOVA_TOOLSETS=default,<group>, turns it on.\n\n"
