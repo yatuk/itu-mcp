@@ -77,6 +77,22 @@
 
 ## Kurulum
 
+### En kolayı: asistanına kurdur
+
+Claude Code, Codex, Cursor ya da terminal komutu çalıştırabilen başka bir asistan kullanıyorsan, aşağıdaki metni kopyalayıp ona gönder. Kurulumu o yapar. Şifreni yalnız sen, kendi terminalinde girersin.
+
+```text
+Bilgisayarıma itu-mcp kur (https://github.com/yatuk/itu-mcp). Adımlar:
+1. Python 3.11 veya üstü var mı bak. Yoksa nasıl kuracağımı söyle ve dur.
+2. pipx yoksa kur: python -m pip install --user pipx, sonra python -m pipx ensurepath.
+3. pipx install "itu-mcp[keyring]" çalıştır. Zaten kuruluysa pipx upgrade itu-mcp çalıştır.
+4. İTÜ şifremi bana sorma ve hiçbir dosyaya yazma. Bunun yerine kendi terminalimde
+   itu-mcp setup komutunu çalıştırmamı söyle ve bitirdiğimi yazana kadar bekle.
+5. itu-mcp connect çalıştır. Asistanlarımı kendisi bulup bağlar.
+6. itu-mcp doctor çalıştır. Sorun çıkarsa doctor'un önerdiği çözümü uygula.
+7. Asistanı yeniden başlatmamı söyle. Sonra "Ninova'daki derslerimi listele" diye denememi iste.
+```
+
 ### Claude Desktop, terminal kullanmadan
 
 [Son sürümden](https://github.com/yatuk/itu-mcp/releases/latest) işletim sistemine uygun `.mcpb` dosyasını indir ve çift tıkla. Claude Desktop kullanıcı adını ve şifreni sorar. Python gerekmez.
