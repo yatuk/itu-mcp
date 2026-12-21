@@ -36,39 +36,31 @@ PUBLIC_TOOLS: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "obs_get_course_prerequisites",
-        "title": "OBS Course Prerequisites",
+        "name": "course_prerequisites",
+        "title": "Course Prerequisites",
         "description": (
-            "Public, no login required. Query prerequisite and postrequisite relationships "
-            "for a course from the OBS public catalog. Supports chain queries up to 10 "
-            "levels deep."
+            "Public, no login. graph: prerequisite and postrequisite relationships of a course "
+            "from the OBS catalog, chains up to 10 levels. page: one course's prerequisite rule "
+            "from the official branch prerequisite table (codes, names, groups, types)."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "course_code": {
-                    "type": "string",
-                    "description": "Course code (e.g. 'BBF 201E', 'MAT 261E').",
-                },
+                "mode": {"type": "string", "enum": ["graph", "page"]},
+                "course_code": {"type": "string", "description": "Course code, e.g. 'BBF 201E'."},
                 "direction": {
                     "type": "string",
                     "enum": ["prerequisites", "postrequisites", "both"],
-                    "default": "prerequisites",
-                    "description": (
-                        "'prerequisites' = what you must take before; "
-                        "'postrequisites' = what this course unlocks; "
-                        "'both' = both directions."
-                    ),
+                    "description": "graph only. Default: prerequisites.",
                 },
                 "max_depth": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 10,
-                    "default": 1,
-                    "description": "Chain depth. 1 = direct only; higher = recursive.",
+                    "type": "integer", "minimum": 1, "maximum": 10,
+                    "description": "graph only. Default: 1.",
                 },
+                "brans_kodu": {"type": "string", "description": "page: department code, e.g. 'BLG'."},
+                "ders_no": {"type": ["string", "integer"], "description": "page: course number, e.g. '223E'."},
             },
-            "required": ["course_code"],
+            "required": ["mode"],
             "additionalProperties": False,
         },
     },
@@ -166,30 +158,6 @@ PUBLIC_TOOLS: list[dict[str, Any]] = [
                 },
             },
             "required": ["program_type", "department_code"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "get_public_course_prerequisites",
-        "title": "Public Course Prerequisites",
-        "description": (
-            "Read prerequisite details from a course's public OBS DersBilgi page. "
-            "No login required. Returns structured prerequisite list with codes, "
-            "names, groups, and types."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "brans_kodu": {
-                    "type": "string",
-                    "description": "Department code, e.g. 'BLG'.",
-                },
-                "ders_no": {
-                    "type": ["string", "integer"],
-                    "description": "Course number, e.g. '223E'. A number without a letter may be sent as a number (4901).",
-                },
-            },
-            "required": ["brans_kodu", "ders_no"],
             "additionalProperties": False,
         },
     },

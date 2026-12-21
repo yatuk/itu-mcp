@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .article_search import ArticleSearchClient
+from .mode_params import check_mode_params
 from .library_client import LibraryClient
 from .proquest_client import ProQuestClient
 from .library_databases import LibraryDatabasesClient
@@ -77,6 +78,22 @@ class LibraryToolsMixin:
         """Search the İTÜ Library's licensed article and e-book databases."""
         return self.library_databases.search(query=query, subject=subject, limit=limit)
 
+    def library_item(self, mode: str, record_id: str) -> dict[str, Any]:
+        """Library record tool: ``record`` (library_get_item) or ``availability``
+        (library_check_availability).
+        """
+        check_mode_params("library_item", "mode", mode, {"record": set(), "availability": set()}, {})
+        if mode == "record":
+            return self.library_get_item(record_id)
+        return self.library_check_availability(record_id)
+
+    def library_account(self, kind: str) -> dict[str, Any]:
+        """Library account tool: ``account`` (library_get_account) or ``loans`` (library_list_loans)."""
+        check_mode_params("library_account", "kind", kind, {"account": set(), "loans": set()}, {})
+        if kind == "account":
+            return self.library_get_account()
+        return self.library_list_loans()
+
     def library_get_item(self, record_id: str) -> dict[str, Any]:
         """Read a public library catalog record."""
         return self.library.get_item(record_id)
@@ -109,3 +126,28 @@ class LibraryToolsMixin:
             pickup_location=pickup_location,
             confirm=confirm,
         )
+
+
+def _publish_library_schemas() -> None:
+    try:
+        from typing import Annotated, Literal
+
+        from pydantic import Field
+    except ImportError:  # pragma: no cover - pydantic ships with the MCP SDK
+        return
+    from .tool_params import publish_parameter_schema
+
+    publish_parameter_schema(
+        LibraryToolsMixin.library_item,
+        mode=Annotated[Literal["record", "availability"], Field(
+            description="record: catalog record and copies; availability: copy status.",
+        )],
+        record_id=Annotated[str, Field(description="SD_ILS: record ID from library_search, e.g. 'SD_ILS:123456'.")],
+    )
+    publish_parameter_schema(
+        LibraryToolsMixin.library_account,
+        kind=Annotated[Literal["account", "loans"], Field(description="account: status, loans, holds, fines; loans: current loans.")],
+    )
+
+
+_publish_library_schemas()

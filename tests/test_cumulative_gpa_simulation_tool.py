@@ -28,7 +28,9 @@ from ninova_mcp.server import (
 )
 from ninova_mcp.toolsets import TOOL_TO_TOOLSET
 
-NAME = "obs_simulate_cumulative_gpa"
+NAME = "gpa"
+# The simulation is published through the merged gpa tool as mode="simulate".
+MODE = {"mode": "simulate"}
 SEMESTER = {"akademikDonemId": 77, "donemKodu": "202520", "akademikDonemAdi": "2024-2025 Bahar"}
 GRADUATION = {"mezuniyetimeNeKaldiBilgi": {
     "gpa": 2.0,
@@ -131,14 +133,15 @@ class SimulationToolTests(unittest.TestCase):
         self.assertFalse(tool.annotations.destructiveHint)
         self.assertTrue(tool.annotations.idempotentHint)
         schema = tool.inputSchema
-        self.assertNotIn("required", schema)
+        # Only the selector is required; every simulation parameter stays optional.
+        self.assertEqual(schema["required"], ["mode"])
         declared = next(item for item in TOOLS if item["name"] == NAME)["inputSchema"]["properties"]
         self.assertEqual(set(schema["properties"]), set(declared))
         expected = {
             "projected_grades": {"object", "null"},
             "default_grade": {"string", "null"},
             "extra_courses": {"array", "null"},
-            "semester": {"string", "integer", "null"},
+            "semester": {"string", "integer", "number", "null"},
         }
         for name, types in expected.items():
             with self.subTest(parameter=name):
@@ -158,11 +161,14 @@ class SimulationToolTests(unittest.TestCase):
 
     def test_call_through_the_sdk(self) -> None:
         server = self.server()
-        _, structured = asyncio.run(server.call_tool(NAME, {
+        # gpa publishes every mode's dict under "result", as term and target did before.
+        _, wrapped = asyncio.run(server.call_tool(NAME, {
+            **MODE,
             "projected_grades": {"31001": "BB"},
             "extra_courses": [{"code": "FUT 400", "grade": "AA", "credit": 3}],
             "semester": 202520,
         }))
+        structured = wrapped["result"]
         self.assertEqual(structured["projected"]["points"], 26.0)  # 8 + 6 + 12
         self.assertEqual(structured["projected"]["credits"], 9.0)
         self.assertTrue(structured["untrusted_external_content"])
@@ -174,7 +180,7 @@ class SimulationToolTests(unittest.TestCase):
         ):
             with self.subTest(arguments=arguments):
                 with self.assertRaises(ToolError):
-                    asyncio.run(server.call_tool(NAME, arguments))
+                    asyncio.run(server.call_tool(NAME, {**MODE, **arguments}))
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .common import include_raw_property
+from .gpa_simulation import DEFAULT_GRADE_DESCRIPTION, EXTRA_COURSES_DESCRIPTION
 
 # Parameter descriptions are shared with the published signature in
 # ``app_planning`` so the schema a client sees and this entry say the same.
@@ -27,122 +28,127 @@ TARGET_RETAKE_OLD_GRADE_DESCRIPTION = (
     "CB+, CB, CC+, CC, DC+, DC, DD+, DD, FD, FF, VF."
 )
 
-PLANNING_TOOLS: list[dict[str, Any]] = [
-    {
-        "name": "obs_calculate_gpa",
-        "title": "Calculate GPA",
-        "description": (
-            "Calculate a term GPA estimate from OBS registered courses and compare it with "
-            "the official term record. For factual average questions use preferred_term_gpa "
-            "and preferred_term_gpa_source; the legacy gpa field remains the calculated estimate. "
-            "This is a term average, not cumulative GANO; for cumulative what-if questions use obs_simulate_cumulative_gpa. "
-            "Supports projected grades for what-if scenarios, keyed by course code or CRN; "
-            "check projection_status and unmatched_projected_keys before reporting a what-if. "
-            "Each course may carry attempts (other terms of the same course, and "
-            "likely_equivalent failed attempts under another code, which are unconfirmed). "
-            "credit_ambiguity names courses whose plan row carries two credit values; its status "
-            "says whether the official term average settled them: resolved_by_official_average or "
-            "confirmed_by_official_average (all of them), partly_resolved_by_official_average (only "
-            "the courses that carry credit_choice), otherwise the listed used_credit is a default. "
-            "The same rule decides in obs_simulate_cumulative_gpa. "
-            "Uses İTÜ 4.00-scale letter grade conversion. "
-            "The average covers only the courses of this term; it decides no honour degree, "
-            "academic standing or cumulative GANO. gpa is null when a grade or credit is missing "
-            "or invalid, and known_courses_gpa then holds the average of the verified courses. "
-            "Grades without a coefficient (BL, BZ, T, E, M and the like) are listed in "
-            "excluded_courses and stay out of the average. "
-            "credit_source and grade_source say where the credits and grades of the courses came "
-            "from: registration (the registered-course record) or degree_plan (the graduation "
-            "plan row of this term, used when the registration record has no usable value, which "
-            "is the usual case); a course carries its own credit_source or grade_source only when "
-            "it differs. A course also carries plan_credit or counted_credit only when that value "
-            "differs from the credit used. credits_unresolved names courses that need a credit "
-            "for the average and have none; a credit of 0 is a real zero-credit course and weighs nothing. ff_risk lists the codes of courses graded FF or VF; "
-            "whether one must be retaken or can be replaced follows OBS rules. A grade of DC or "
-            "lower weighs on the average in proportion to the course's credit."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "semester": {
-                    "type": ["string", "integer", "number"],
-                    "description": (
-                        "Term code as a number or string (202410), internal term id "
-                        "(akademikDonemId), or term name (\"2024-2025 Güz\"). Default: latest."
-                    ),
-                },
-                "projected_grades": {
+GPA_MODE_DESCRIPTION = (
+    "term: one term's GPA from OBS vs the official record; simulate: cumulative GPA after a "
+    "term from the OBS record; target: arithmetic from supplied numbers, no login."
+)
+GPA_SEMESTER_DESCRIPTION = (
+    'term, simulate: term code, OBS term id or name, e.g. 202410, "202410" or "2024-2025 Güz". '
+    "Default: latest."
+)
+GPA_DEFAULT_GRADE_DESCRIPTION = "simulate: " + DEFAULT_GRADE_DESCRIPTION
+GPA_EXTRA_COURSES_DESCRIPTION = "simulate: " + EXTRA_COURSES_DESCRIPTION
+GPA_PROJECTED_GRADES_DESCRIPTION = (
+    "term, simulate: what-if letter grades keyed by course code or CRN, "
+    'e.g. {"BLG 223E": "AA", "21547": "BB"}. Unmatched keys are reported.'
+)
+GPA_INCLUDE_OFFICIAL_DESCRIPTION = "term: compare with the official OBS term average. Default: true."
+GPA_TARGET_GPA_DESCRIPTION = (
+    "simulate: cumulative GPA to reach after the term, e.g. 2.5 (adds a target block). "
+    "target: cumulative GPA to reach, required."
+)
+DEGREE_PLAN_MODE_DESCRIPTION = (
+    "faculties: faculty ids; programs: program codes of faculty_id; plan: the semester-by-semester curriculum."
+)
+
+_GPA_TOOL: dict[str, Any] = {
+    "name": "gpa",
+    "title": "GPA",
+    "description": (
+        "GPA in three modes. term: a term GPA estimate from OBS registered courses compared with the "
+        "official term record; report preferred_term_gpa, and check projection_status and "
+        "unmatched_projected_keys before a what-if. Not cumulative GANO. "
+        "simulate: cumulative GPA (GANO) after a term from the student's own OBS record, retakes "
+        "counted; with target_gpa it gives the grade needed. "
+        "target: quick arithmetic from four supplied numbers, no login; it cannot see retakes "
+        "unless they are given in retakes, so when logged in prefer simulate with target_gpa. "
+        "Read-only estimates, not official results."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "mode": {"type": "string", "enum": ["term", "simulate", "target"], "description": GPA_MODE_DESCRIPTION},
+            "semester": {"type": ["string", "integer", "number"], "description": GPA_SEMESTER_DESCRIPTION},
+            "projected_grades": {
+                "type": "object",
+                "additionalProperties": {"type": "string"},
+                "description": GPA_PROJECTED_GRADES_DESCRIPTION,
+            },
+            "include_official": {"type": "boolean", "description": GPA_INCLUDE_OFFICIAL_DESCRIPTION},
+            "default_grade": {"type": "string", "description": GPA_DEFAULT_GRADE_DESCRIPTION},
+            "extra_courses": {
+                "type": "array",
+                "description": GPA_EXTRA_COURSES_DESCRIPTION,
+                "items": {
                     "type": "object",
-                    "additionalProperties": {"type": "string"},
-                    "description": (
-                        "Optional what-if grades. Keys are course codes (any spacing or case) "
-                        'or CRNs of the term, values are letter grades, '
-                        'e.g. {"BLG 223E": "AA", "21547": "BB"}.'
-                    ),
-                },
-                "include_official": {
-                    "type": "boolean", "default": True,
-                    "description": "Read the matching official OBS term average for comparison.",
-                },
-            },
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "calculate_target_gpa",
-        "title": "Calculate Target GPA",
-        "description": (
-            "Quick arithmetic without the student's record and without login: the average needed "
-            "over future credits to reach a target cumulative GPA, from four numbers the caller "
-            "supplies. It cannot see retakes; a retake replaces its old grade and adds no credit, "
-            "so state them in retakes or the result understates what is reachable (see the "
-            "assumption field). When the student is logged in, prefer "
-            "obs_simulate_cumulative_gpa(target_gpa=...), which works from the record and "
-            "handles retakes."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "current_gpa": {
-                    "type": "number", "minimum": 0, "maximum": 4,
-                    "description": TARGET_CURRENT_GPA_DESCRIPTION,
-                },
-                "current_credits": {
-                    "type": "number", "minimum": 0,
-                    "description": TARGET_CURRENT_CREDITS_DESCRIPTION,
-                },
-                "target_gpa": {
-                    "type": "number", "minimum": 0, "maximum": 4,
-                    "description": TARGET_TARGET_GPA_DESCRIPTION,
-                },
-                "future_credits": {
-                    "type": "number", "exclusiveMinimum": 0,
-                    "description": TARGET_FUTURE_CREDITS_DESCRIPTION,
-                },
-                "retakes": {
-                    "type": "array",
-                    "description": TARGET_RETAKES_DESCRIPTION,
-                    "items": {
-                        "type": "object",
-                        "properties": {
-                            "credit": {
-                                "type": "number", "exclusiveMinimum": 0,
-                                "description": TARGET_RETAKE_CREDIT_DESCRIPTION,
-                            },
-                            "old_grade": {
-                                "type": "string",
-                                "description": TARGET_RETAKE_OLD_GRADE_DESCRIPTION,
-                            },
-                        },
-                        "required": ["credit", "old_grade"],
-                        "additionalProperties": False,
+                    "properties": {
+                        "code": {"type": "string"},
+                        "grade": {"type": "string"},
+                        "credit": {"type": "number", "minimum": 0},
+                        "replaces": {"type": "string"},
                     },
+                    "required": ["code", "grade"],
+                    "additionalProperties": False,
                 },
             },
-            "required": ["current_gpa", "current_credits", "target_gpa", "future_credits"],
-            "additionalProperties": False,
+            "target_gpa": {"type": "number", "minimum": 0, "maximum": 4, "description": GPA_TARGET_GPA_DESCRIPTION},
+            "current_gpa": {
+                "type": "number", "minimum": 0, "maximum": 4,
+                "description": "target: " + TARGET_CURRENT_GPA_DESCRIPTION,
+            },
+            "current_credits": {
+                "type": "number", "minimum": 0,
+                "description": "target: " + TARGET_CURRENT_CREDITS_DESCRIPTION,
+            },
+            "future_credits": {
+                "type": "number", "exclusiveMinimum": 0,
+                "description": "target: " + TARGET_FUTURE_CREDITS_DESCRIPTION,
+            },
+            "retakes": {
+                "type": "array",
+                "description": "target: " + TARGET_RETAKES_DESCRIPTION,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "credit": {"type": "number", "exclusiveMinimum": 0},
+                        "old_grade": {"type": "string"},
+                    },
+                    "required": ["credit", "old_grade"],
+                    "additionalProperties": False,
+                },
+            },
         },
+        "required": ["mode"],
+        "additionalProperties": False,
     },
+}
+
+_DEGREE_PLAN_TOOL: dict[str, Any] = {
+    "name": "degree_plan",
+    "title": "Degree Plan",
+    "description": (
+        "Public OBS degree plans, no login. faculties: faculty ids; programs: program codes of a "
+        "faculty; plan: the official semester-by-semester curriculum (latest by default), courses "
+        "under plan.semesters[].courses; a range such as '4 / 5' gives ects=null with ects_min, "
+        "ects_max and ects_raw."
+    ),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "mode": {"type": "string", "enum": ["faculties", "programs", "plan"], "description": DEGREE_PLAN_MODE_DESCRIPTION},
+            "faculty_id": {"type": "integer", "minimum": 1},
+            "program_code": {"type": "string"},
+            "plan_type": {"type": "string", "description": "Default: lisans."},
+            "plan_id": {"type": "integer", "minimum": 1},
+            "latest": {"type": "boolean", "description": "Default: true."},
+        },
+        "required": ["mode"],
+        "additionalProperties": False,
+    },
+}
+
+PLANNING_TOOLS: list[dict[str, Any]] = [
+    _GPA_TOOL,
     {
         "name": "estimate_relative_grade",
         "title": "Estimate Relative Grade",
@@ -266,45 +272,7 @@ PLANNING_TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
-    {
-        "name": "list_degree_faculties",
-        "title": "List Degree Faculties",
-        "description": "List official faculty/unit ids used by the public OBS degree-plan form.",
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
-    },
-    {
-        "name": "list_degree_programs",
-        "title": "List Degree Programs",
-        "description": "List official OBS degree-program codes for a faculty and plan type (public).",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"faculty_id": {"type": "integer", "minimum": 1}, "plan_type": {"type": "string", "default": "lisans"}},
-            "required": ["faculty_id"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "build_degree_plan",
-        "title": "Build Degree Plan",
-        "description": (
-            "Read an official semester-by-semester OBS curriculum; latest plan is selected by "
-            "default. Courses are listed once, under plan.semesters[].courses. 'ects' is a number; "
-            "when the plan gives a range such as '4 / 5' it is null and ects_min, ects_max and "
-            "ects_raw carry the range."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "faculty_id": {"type": "integer", "minimum": 1},
-                "program_code": {"type": "string"},
-                "plan_type": {"type": "string", "default": "lisans"},
-                "plan_id": {"type": "integer", "minimum": 1},
-                "latest": {"type": "boolean", "default": True},
-            },
-            "required": ["faculty_id", "program_code"],
-            "additionalProperties": False,
-        },
-    },
+    _DEGREE_PLAN_TOOL,
     {
         "name": "explain_course_eligibility",
         "title": "Explain Course Eligibility",

@@ -88,14 +88,14 @@ class SemesterArgumentTests(unittest.TestCase):
 
     def _server(self, app: NinovaMcpApp) -> FastMCP:
         server = FastMCP("gpa-defects")
-        register_tools(server, app, ["obs_calculate_gpa"])
+        register_tools(server, app, ["gpa"])
         return server
 
     def test_numeric_term_code_passes_mcp_argument_validation(self) -> None:
         for value in (203120, "203120", ' "203120" ', 203120.0):
             with self.subTest(value=value):
                 app = make_app([reg("ZZT", "301E", "40001", kredi="3", harfNotu="BB")])
-                asyncio.run(self._server(app).call_tool("obs_calculate_gpa", {"semester": value}))
+                asyncio.run(self._server(app).call_tool("gpa", {"mode": "term", "semester": value}))
                 app.obs.list_registered_courses.assert_called_once_with(12)
 
     def test_published_schema_types_and_describes_the_arguments(self) -> None:
@@ -106,7 +106,8 @@ class SemesterArgumentTests(unittest.TestCase):
         self.assertIn("202410", schema["semester"]["description"])
         self.assertIn("CRN", schema["projected_grades"]["description"])
         self.assertIn("{", schema["projected_grades"]["description"])
-        self.assertNotIn("required", tools[0].inputSchema)
+        # The term calculation is gpa(mode="term"); only the selector is required.
+        self.assertEqual(tools[0].inputSchema["required"], ["mode"])
         self.assertEqual(tools[0].outputSchema["properties"]["result"]["type"], "object")
 
     def test_resolve_semester_accepts_code_id_and_name_forms(self) -> None:

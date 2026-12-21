@@ -32,6 +32,7 @@ from .ics import (
     first_weekday_on_or_after,
     stable_uid,
 )
+from .mode_params import check_mode_params, require_mode_params
 from .obs_client import ObsError, ObsPublicClient
 from .public_client import ItuPublicClient, ItuPublicError
 
@@ -613,6 +614,40 @@ class CalendarExportToolsMixin:
     obs_public: ObsPublicClient
     itu_public: ItuPublicClient
 
+    def export_ics(
+        self,
+        kind: str,
+        crns: list[str | int] | None = None,
+        department_codes: list[str] | None = None,
+        program_type: str | None = None,
+        term_start: str | None = None,
+        term_end: str | None = None,
+        course_codes: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """iCalendar export: ``course`` (export_course_schedule_ics) or ``exam``
+        (export_exam_schedule_ics).
+        """
+        check_mode_params("export_ics", "kind", kind, {
+            "course": {"crns", "department_codes", "program_type", "term_start", "term_end"},
+            "exam": {"course_codes"},
+        }, {
+            "crns": crns, "department_codes": department_codes, "program_type": program_type,
+            "term_start": term_start, "term_end": term_end, "course_codes": course_codes,
+        })
+        if kind == "exam":
+            require_mode_params("export_ics", "kind", kind, course_codes=course_codes)
+            assert course_codes is not None
+            return self.export_exam_schedule_ics(course_codes)
+        require_mode_params("export_ics", "kind", kind, crns=crns, department_codes=department_codes)
+        assert crns is not None and department_codes is not None
+        return self.export_course_schedule_ics(
+            crns,
+            department_codes,
+            program_type="LS" if program_type is None else program_type,
+            term_start=term_start,
+            term_end=term_end,
+        )
+
     def export_course_schedule_ics(
         self,
         crns: list[str | int],
@@ -739,85 +774,74 @@ def _finish(result: dict[str, Any], events: list[IcsEvent], *, name: str, filena
 
 _CRN_ITEMS = {"type": "string", "pattern": "^[0-9]{4,5}$"}
 
+def _publish_export_schema() -> None:
+    try:
+        from typing import Annotated, Literal
+
+        from pydantic import Field
+    except ImportError:  # pragma: no cover - pydantic ships with the MCP SDK
+        return
+    from .tool_params import publish_parameter_schema
+
+    publish_parameter_schema(
+        CalendarExportToolsMixin.export_ics,
+        kind=Annotated[Literal["course", "exam"], Field(description="course: weekly class meetings; exam: final exams.")],
+        crns=Annotated[list[str | int] | None, Field(description="course: CRNs, e.g. ['12469'].")],
+        department_codes=Annotated[list[str] | None, Field(description="course: departments holding the CRNs, e.g. ['BLG'].")],
+        program_type=Annotated[str | None, Field(description="course: program type. Default: LS.")],
+        term_start=Annotated[str | None, Field(description="course: first day of classes, YYYY-MM-DD.")],
+        term_end=Annotated[str | None, Field(description="course: last day of classes, YYYY-MM-DD.")],
+        course_codes=Annotated[list[str] | None, Field(description="exam: exact course codes, e.g. ['BLG 223E'].")],
+    )
+
+
+_publish_export_schema()
+
 CALENDAR_EXPORT_TOOLS: list[dict[str, Any]] = [
     {
-        "name": "export_course_schedule_ics",
-        "title": "Export Course Schedule (.ics)",
+        "name": "export_ics",
+        "title": "Export Calendar (.ics)",
         "description": (
-            "Build an iCalendar (.ics) document from the weekly meetings of the given CRNs, "
-            "read from the public OBS course schedule (no login). Each meeting becomes a "
-            "weekly recurring event in Europe/Istanbul time between the first and last day "
-            "of classes. Those two dates are taken from term_start/term_end; when omitted "
-            "they are read from the official academic calendar (\"Beginning/End of Fall "
-            "Term\" for that academic year and level) and 'term_date_sources' says where "
-            "each came from. If the calendar does not state one, the result is "
-            "status='term_dates_required' with no calendar: ask the user for the dates "
-            "instead of guessing. Meetings whose day or time is a "
-            "placeholder ('-', '--') are listed in 'skipped' and never given a time; CRNs "
-            "not found in the scanned departments are in 'missing_crns'. Holidays are not "
-            "excluded from the recurrence. Returns the text in 'ics'; it does not write a file."
+            "Build an iCalendar (.ics) text from public OBS data, no login; returns it in 'ics' and "
+            "writes no file. course: weekly meetings of the given CRNs as recurring events between "
+            "term_start and term_end (read from the academic calendar when omitted, sources in "
+            "'term_date_sources'); status='term_dates_required' means ask the user for the dates "
+            "instead of guessing; placeholder times go to 'skipped', unknown CRNs to "
+            "'missing_crns'; holidays are not excluded. exam: final exams of the given course codes; "
+            "unreadable rows in 'skipped', codes with no row in 'not_found', "
+            "'exam_schedule_not_published' is not the same as no exam; a start-only exam gets a "
+            "2-hour default end and is listed in 'end_time_unknown'."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
+                "kind": {"type": "string", "enum": ["course", "exam"]},
                 "crns": {
                     "type": "array",
                     "items": _CRN_ITEMS,
                     "minItems": 1,
                     "maxItems": MAX_CRNS,
-                    "description": "CRNs to export, e.g. ['12469', '12486'].",
+                    "description": "course: CRNs, e.g. ['12469', '12486'].",
                 },
                 "department_codes": {
                     "type": "array",
                     "items": {"type": "string"},
                     "minItems": 1,
                     "maxItems": MAX_DEPARTMENTS,
-                    "description": "Department codes whose schedules hold these CRNs, e.g. ['BLG', 'MAT'].",
+                    "description": "course: departments whose schedules hold these CRNs, e.g. ['BLG', 'MAT'].",
                 },
-                "program_type": {
-                    "type": "string",
-                    "default": "LS",
-                    "description": "Program type (default: 'LS' / Lisans).",
-                },
-                "term_start": {
-                    "type": "string",
-                    "description": "First day of classes, YYYY-MM-DD.",
-                },
-                "term_end": {
-                    "type": "string",
-                    "description": "Last day of classes, YYYY-MM-DD.",
-                },
-            },
-            "required": ["crns", "department_codes"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "export_exam_schedule_ics",
-        "title": "Export Exam Schedule (.ics)",
-        "description": (
-            "Build an iCalendar (.ics) document from the current public OBS final exam "
-            "schedule (no login), filtered to the given course codes. Each exam is a single "
-            "dated event in Europe/Istanbul time. An exam whose date or time is missing or "
-            "unreadable is listed in 'skipped'; a code with no row is in 'not_found'; a "
-            "branch whose schedule is not published yet is skipped with "
-            "'exam_schedule_not_published', which is not the same as having no exam. When "
-            "only a start time is published the ICS uses a 2-hour default end, the description "
-            "says 'süre bilinmiyor', and the course is listed in 'end_time_unknown'. "
-            "Returns the text in 'ics'; it does not write a file."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
+                "program_type": {"type": "string", "description": "course: program type. Default: LS."},
+                "term_start": {"type": "string", "description": "course: first day of classes, YYYY-MM-DD."},
+                "term_end": {"type": "string", "description": "course: last day of classes, YYYY-MM-DD."},
                 "course_codes": {
                     "type": "array",
                     "items": {"type": "string"},
                     "minItems": 1,
                     "maxItems": MAX_EXAM_COURSE_CODES,
-                    "description": "Exact course codes, e.g. ['BLG 223E', 'MAT 201E'].",
+                    "description": "exam: exact course codes, e.g. ['BLG 223E', 'MAT 201E'].",
                 },
             },
-            "required": ["course_codes"],
+            "required": ["kind"],
             "additionalProperties": False,
         },
     },

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from typing import Annotated, Any
 
 from .client import NinovaError
@@ -10,6 +11,7 @@ from .archive_client import ItuArchiveClient, ItuArchiveError
 from .community_data import CrossCheckDataClient, CrossCheckDataError
 from .credentials import credentials_available
 from .graduation import summarize_graduation_plan
+from .mode_params import check_mode_params, require_mode_params
 from .obs_client import ObsClient, ObsError, ObsPublicClient
 from .tool_params import publish_include_raw
 from .tool_params import publish_parameter_schema as _publish_parameter_schema
@@ -25,6 +27,62 @@ class PlanningToolsMixin:
     obs_public: ObsPublicClient
     archive: ItuArchiveClient
     prereq_crosscheck: CrossCheckDataClient
+    obs_simulate_cumulative_gpa: Callable[..., dict[str, Any]]
+
+    def gpa(
+        self,
+        mode: str,
+        semester: str | int | float | None = None,
+        projected_grades: dict[str, str] | None = None,
+        include_official: bool | None = None,
+        default_grade: str | None = None,
+        extra_courses: list[dict[str, Any]] | None = None,
+        target_gpa: float | None = None,
+        current_gpa: float | None = None,
+        current_credits: float | None = None,
+        future_credits: float | None = None,
+        retakes: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """GPA tool: ``term`` (obs_calculate_gpa), ``simulate`` (obs_simulate_cumulative_gpa)
+        or ``target`` (calculate_target_gpa). Each mode returns what its old tool returned.
+        """
+        check_mode_params("gpa", "mode", mode, {
+            "term": {"semester", "projected_grades", "include_official"},
+            "simulate": {"semester", "projected_grades", "default_grade", "extra_courses", "target_gpa"},
+            "target": {"current_gpa", "current_credits", "target_gpa", "future_credits", "retakes"},
+        }, {
+            "semester": semester, "projected_grades": projected_grades,
+            "include_official": include_official, "default_grade": default_grade,
+            "extra_courses": extra_courses, "target_gpa": target_gpa, "current_gpa": current_gpa,
+            "current_credits": current_credits, "future_credits": future_credits, "retakes": retakes,
+        })
+        if mode == "term":
+            return self.obs_calculate_gpa(
+                semester=semester,
+                projected_grades=projected_grades,
+                include_official=True if include_official is None else include_official,
+            )
+        if mode == "simulate":
+            return self.obs_simulate_cumulative_gpa(
+                projected_grades=projected_grades,
+                default_grade=default_grade,
+                extra_courses=extra_courses,
+                semester=semester,
+                target_gpa=target_gpa,
+            )
+        require_mode_params(
+            "gpa", "mode", mode, current_gpa=current_gpa, current_credits=current_credits,
+            target_gpa=target_gpa, future_credits=future_credits,
+        )
+        assert current_gpa is not None and current_credits is not None
+        assert target_gpa is not None and future_credits is not None
+        return self.calculate_target_gpa(
+            current_gpa=current_gpa,
+            current_credits=current_credits,
+            target_gpa=target_gpa,
+            future_credits=future_credits,
+            retakes=retakes,
+        )
 
     def obs_calculate_gpa(
         self,
@@ -454,6 +512,43 @@ class PlanningToolsMixin:
                 f"{', '.join(missing)} taranan bölümlerde yok. " + supply_hint
             )
         return result
+
+    def degree_plan(
+        self,
+        mode: str,
+        faculty_id: int | None = None,
+        program_code: str | None = None,
+        plan_type: str | None = None,
+        plan_id: int | None = None,
+        latest: bool | None = None,
+    ) -> dict[str, Any]:
+        """Degree-plan tool: ``faculties`` (list_degree_faculties), ``programs``
+        (list_degree_programs) or ``plan`` (build_degree_plan).
+        """
+        check_mode_params("degree_plan", "mode", mode, {
+            "faculties": set(),
+            "programs": {"faculty_id", "plan_type"},
+            "plan": {"faculty_id", "program_code", "plan_type", "plan_id", "latest"},
+        }, {
+            "faculty_id": faculty_id, "program_code": program_code, "plan_type": plan_type,
+            "plan_id": plan_id, "latest": latest,
+        })
+        if mode == "faculties":
+            return self.list_degree_faculties()
+        plan_type = "lisans" if plan_type is None else plan_type
+        if mode == "programs":
+            require_mode_params("degree_plan", "mode", mode, faculty_id=faculty_id)
+            assert faculty_id is not None
+            return self.list_degree_programs(faculty_id, plan_type)
+        require_mode_params("degree_plan", "mode", mode, faculty_id=faculty_id, program_code=program_code)
+        assert faculty_id is not None and program_code is not None
+        return self.build_degree_plan(
+            faculty_id,
+            program_code,
+            plan_type=plan_type,
+            plan_id=plan_id,
+            latest=True if latest is None else latest,
+        )
 
     def list_degree_faculties(self) -> dict[str, Any]:
         """List official faculty/unit ids used by public OBS degree plans."""
@@ -1084,11 +1179,14 @@ def match_courses_in_progress(
 publish_include_raw(PlanningToolsMixin, "explain_course_eligibility")
 
 try:
+    from typing import Literal
+
     from pydantic import ConfigDict, Field
     from typing_extensions import TypedDict
 except ImportError:  # pragma: no cover - pydantic ships with the MCP SDK
     pass
 else:
+    from .app_gpa_simulation import ExtraCourse
     from .tool_metadata import planning as _descriptions
 
     # Functional form: the field types are real objects, not postponed text.
@@ -1130,6 +1228,47 @@ else:
             'Example: {"BLG 223E": "AA", "21547": "BB"}. Keys that match no course of the '
             "term come back in unmatched_projected_keys with the valid keys."
         ))],
+    )
+    _publish_parameter_schema(
+        PlanningToolsMixin.gpa,
+        mode=Annotated[Literal["term", "simulate", "target"], Field(description=_descriptions.GPA_MODE_DESCRIPTION)],
+        semester=Annotated[str | int | float | None, Field(description=_descriptions.GPA_SEMESTER_DESCRIPTION)],
+        projected_grades=Annotated[dict[str, str] | None, Field(
+            description=_descriptions.GPA_PROJECTED_GRADES_DESCRIPTION,
+        )],
+        include_official=Annotated[bool | None, Field(description=_descriptions.GPA_INCLUDE_OFFICIAL_DESCRIPTION)],
+        default_grade=Annotated[str | None, Field(
+            description=_descriptions.GPA_DEFAULT_GRADE_DESCRIPTION,
+        )],
+        extra_courses=Annotated[list[ExtraCourse] | None, Field(
+            description=_descriptions.GPA_EXTRA_COURSES_DESCRIPTION,
+        )],
+        target_gpa=Annotated[float | None, Field(
+            ge=0, le=4, description=_descriptions.GPA_TARGET_GPA_DESCRIPTION,
+        )],
+        current_gpa=Annotated[float | None, Field(
+            ge=0, le=4, description="target: " + _descriptions.TARGET_CURRENT_GPA_DESCRIPTION,
+        )],
+        current_credits=Annotated[float | None, Field(
+            ge=0, description="target: " + _descriptions.TARGET_CURRENT_CREDITS_DESCRIPTION,
+        )],
+        future_credits=Annotated[float | None, Field(
+            gt=0, description="target: " + _descriptions.TARGET_FUTURE_CREDITS_DESCRIPTION,
+        )],
+        retakes=Annotated[list[Retake] | None, Field(
+            description="target: " + _descriptions.TARGET_RETAKES_DESCRIPTION,
+        )],
+    )
+    _publish_parameter_schema(
+        PlanningToolsMixin.degree_plan,
+        mode=Annotated[Literal["faculties", "programs", "plan"], Field(
+            description=_descriptions.DEGREE_PLAN_MODE_DESCRIPTION,
+        )],
+        faculty_id=Annotated[int | None, Field(description="programs, plan: faculty id from mode=faculties.")],
+        program_code=Annotated[str | None, Field(description="plan: program code from mode=programs.")],
+        plan_type=Annotated[str | None, Field(description="programs, plan: plan type. Default: lisans.")],
+        plan_id=Annotated[int | None, Field(description="plan: a specific plan id. Default: the latest plan.")],
+        latest=Annotated[bool | None, Field(description="plan: pick the latest plan when plan_id is omitted. Default: true.")],
     )
 
 
