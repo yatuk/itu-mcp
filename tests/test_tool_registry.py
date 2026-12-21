@@ -23,10 +23,10 @@ from ninova_mcp.server import (
 EXPECTED_TOOL_GROUPS = {
     "obs": (
         "obs_auth_status",
-        "obs_get_profile",
+        "obs_get",
         "obs_list_registered_courses",
         "obs_get_course_grades",
-        "obs_download_transcript",
+        "obs_download",
     ),
     "public_obs": (
         "obs_search_courses",

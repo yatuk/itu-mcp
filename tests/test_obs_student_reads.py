@@ -274,8 +274,10 @@ def test_only_the_pdf_tool_is_stateful_and_local():
                  "obs_get_elective_group_courses"]
     for name in new_reads:
         assert name not in STATEFUL_TOOL_NAMES and name not in REMOTE_EXCLUDED_TOOLS
-    assert "obs_download_microcredential" in STATEFUL_TOOL_NAMES
-    assert "obs_download_microcredential" in REMOTE_EXCLUDED_TOOLS
+    # The reads are kinds of obs_get; the PDF is obs_download(kind="microcredential").
+    assert "obs_get" not in STATEFUL_TOOL_NAMES and "obs_get" not in REMOTE_EXCLUDED_TOOLS
+    assert "obs_download" in STATEFUL_TOOL_NAMES
+    assert "obs_download" in REMOTE_EXCLUDED_TOOLS
 
 
 def test_every_new_path_is_under_the_student_api():

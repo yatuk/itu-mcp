@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any, Literal
+
+from pydantic import Field
 
 from .graduation import summarize_graduation_plan
 from .local_files import LocalFileError, downloads_dir, resolve_output_dir
@@ -30,7 +32,9 @@ from .attendance_rules import (
     rules_path,
 )
 from .attendance_summary import course_reference, summarize_obs_attendance
-from .tool_params import publish_include_raw
+from .obs_tool_modes import select_kind_arguments
+from .tool_metadata.obs import OBS_DOWNLOAD_PROPERTIES, OBS_GET_PROPERTIES
+from .tool_params import publish_include_raw, publish_parameter_schema
 
 # The fields that identify a registered course; the rest of the row is OBS bookkeeping.
 _COURSE_REFERENCE_KEYS = ("sinifId", "crn", "bransKodu", "dersKodu", "dersAdiTR", "dersAdiEN")
@@ -470,11 +474,124 @@ class ObsRecordToolsMixin:
             "untrusted_external_content": True,
         }
 
+    def obs_get(
+        self,
+        kind: str,
+        include_sensitive: bool = False,
+        include_raw: bool = False,
+        limit: int | None = None,
+        include_time_check: bool = False,
+        announcement_id: int | None = None,
+        english: bool = False,
+        semester: str | int | None = None,
+        course: str | int | None = None,
+        calendar_type: str | int | None = None,
+        include_guests: bool = False,
+        group_id: int | None = None,
+    ) -> dict[str, Any]:
+        """One OBS record read, dispatched by kind to the method that reads it."""
+        method, arguments = select_kind_arguments("kind", kind, _OBS_GET_METHODS, _OBS_GET_PARAM_KINDS, {
+            "include_sensitive": include_sensitive,
+            "include_raw": include_raw,
+            "limit": limit,
+            "include_time_check": include_time_check,
+            "announcement_id": announcement_id,
+            "english": english,
+            "semester": semester,
+            "course": course,
+            "calendar_type": calendar_type,
+            "include_guests": include_guests,
+            "group_id": group_id,
+        })
+        if kind == "elective_group_courses" and group_id is None:
+            raise ValueError("group_id is required for kind=elective_group_courses.")
+        return getattr(self, method)(**arguments)
+
+    def obs_download(
+        self, kind: str, english: bool = False, output_dir: str | None = None,
+    ) -> dict[str, Any]:
+        """Save an OBS document preview PDF: the transcript or the microcredential."""
+        method, arguments = select_kind_arguments(
+            "kind", kind, _OBS_DOWNLOAD_METHODS,
+            {"english": ("transcript",), "output_dir": ("transcript", "microcredential")},
+            {"english": english, "output_dir": output_dir},
+        )
+        return getattr(self, method)(**arguments)
+
+
+_OBS_GET_METHODS: dict[str, str] = {
+    "profile": "obs_get_profile",
+    "programs": "obs_list_programs",
+    "semesters": "obs_list_semesters",
+    "advisor": "obs_get_advisor",
+    "internships": "obs_get_internships",
+    "contacts": "obs_get_contacts",
+    "contact_types": "obs_get_contact_types",
+    "portal_status": "obs_get_portal_status",
+    "registration_history": "obs_get_registration_history",
+    "announcements": "obs_get_announcements",
+    "course_surveys": "obs_get_course_surveys",
+    "academic_calendar": "obs_get_academic_calendar",
+    "graduation_ceremony": "obs_get_graduation_ceremony",
+    "elective_group_courses": "obs_get_elective_group_courses",
+}
+_OBS_GET_PARAM_KINDS: dict[str, tuple[str, ...]] = {
+    "include_sensitive": ("profile", "contacts"),
+    "include_raw": ("profile", "programs", "semesters", "advisor", "internships", "contacts"),
+    "limit": ("registration_history", "announcements"),
+    "include_time_check": ("registration_history",),
+    "announcement_id": ("announcements",),
+    "english": ("announcements",),
+    "semester": ("course_surveys", "academic_calendar"),
+    "course": ("course_surveys",),
+    "calendar_type": ("academic_calendar",),
+    "include_guests": ("graduation_ceremony",),
+    "group_id": ("elective_group_courses",),
+}
+_OBS_DOWNLOAD_METHODS: dict[str, str] = {
+    "transcript": "obs_download_transcript",
+    "microcredential": "obs_download_microcredential",
+}
+
+
+def _described(properties: dict[str, dict[str, Any]], name: str, annotation: Any) -> Any:
+    return Annotated[annotation, Field(description=properties[name]["description"])]
+
+
+ObsGetKind = Literal[
+    "profile", "programs", "semesters", "advisor", "internships", "contacts", "contact_types",
+    "portal_status", "registration_history", "announcements", "course_surveys", "academic_calendar",
+    "graduation_ceremony", "elective_group_courses",
+]
+publish_parameter_schema(
+    ObsRecordToolsMixin.obs_get,
+    **{name: _described(OBS_GET_PROPERTIES, name, annotation) for name, annotation in {
+        "kind": ObsGetKind,
+        "include_sensitive": bool,
+        "include_raw": bool,
+        "limit": int | None,
+        "include_time_check": bool,
+        "announcement_id": int | None,
+        "english": bool,
+        "semester": str | int | None,
+        "course": str | int | None,
+        "calendar_type": str | int | None,
+        "include_guests": bool,
+        "group_id": int | None,
+    }.items()},
+)
+publish_parameter_schema(
+    ObsRecordToolsMixin.obs_download,
+    **{name: _described(OBS_DOWNLOAD_PROPERTIES, name, annotation) for name, annotation in {
+        "kind": Literal["transcript", "microcredential"],
+        "english": bool,
+        "output_dir": str | None,
+    }.items()},
+)
 
 publish_include_raw(
     ObsRecordToolsMixin,
-    "obs_get_profile", "obs_list_programs", "obs_list_semesters", "obs_get_advisor",
-    "obs_get_internships", "obs_get_contacts", "obs_list_registered_courses",
+    "obs_get", "obs_list_registered_courses",
     "obs_get_course_grades", "obs_get_attendance", "obs_get_schedule",
     "obs_get_graduation_remaining", "get_personal_exam_calendar",
 )

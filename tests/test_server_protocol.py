@@ -85,7 +85,7 @@ class ServerProtocolTests(unittest.TestCase):
             "submit_assignment",
             "obs_auth_status",
             "obs_list_registered_courses",
-            "obs_get_profile",
+            "obs_get",
         ):
             self.assertIn(expected, tool_names)
 

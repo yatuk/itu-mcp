@@ -36,16 +36,6 @@ OBS_WRITE_TOOLS: list[dict[str, Any]] = [
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
-        "name": "obs_get_registration_draft_crns",
-        "title": "OBS Registration Draft CRN List",
-        "description": (
-            "Read OBS's own list of CRNs saved in the registration draft for the active registration term "
-            "(KayitliTaslakCRNListesi), as OBS returns it. obs_get_registration_draft gives the same CRNs "
-            "with names, verdicts and meeting times."
-        ),
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
-    },
-    {
         "name": "obs_delete_registration_draft",
         "title": "OBS Delete Registration Draft",
         "description": (
@@ -73,12 +63,6 @@ OBS_WRITE_TOOLS: list[dict[str, Any]] = [
             "drop_crns": {**_CRNS, "description": "Registered CRNs to drop (up to 12)."},
             "confirm": _CONFIRM, "confirmation_code": _CODE,
         }, "additionalProperties": False},
-    },
-    {
-        "name": "obs_get_contact_types",
-        "title": "OBS Contact Types",
-        "description": "Read the contact information types OBS offers (iletisimTipiList: id, group and type keys and names). obs_save_contact takes one of these ids.",
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
         "name": "obs_get_ceremony_guest_ticket",

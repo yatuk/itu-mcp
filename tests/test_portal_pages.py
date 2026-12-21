@@ -401,11 +401,15 @@ class ToolTests(unittest.TestCase):
     def test_tools_are_registered_read_only_in_the_portal_group(self) -> None:
         names = ("get_campus_events", "portal_get_internship_announcements", "portal_get_scholarships",
                  "portal_get_dorm_applications")
+        # They are published as kinds of portal_get, which dispatches to these methods.
+        from ninova_mcp.app_portal import _PORTAL_GET_METHODS
+
         portal = TOOLSETS["portal"][1]
+        self.assertIn("portal_get", LOCAL_TOOL_NAMES)
+        self.assertIn("portal_get", portal)
+        self.assertNotIn("portal_get", STATEFUL_TOOL_NAMES)
         for name in names:
-            self.assertIn(name, LOCAL_TOOL_NAMES)
-            self.assertIn(name, portal)
-            self.assertNotIn(name, STATEFUL_TOOL_NAMES)
+            self.assertIn(name, _PORTAL_GET_METHODS.values())
             self.assertTrue(callable(getattr(NinovaMcpApp, name)))
 
 

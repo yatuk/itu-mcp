@@ -152,7 +152,7 @@ class ProfileToolTests(unittest.TestCase):
         self.assertNotIn("redacted_fields", result)
 
     def test_description_names_what_is_hidden(self) -> None:
-        tool = next(tool for tool in OBS_TOOLS if tool["name"] == "obs_get_profile")
+        tool = next(tool for tool in OBS_TOOLS if tool["name"] == "obs_get")
         for word in ("e-mail", "phone", "address", "birth", "redacted_fields"):
             self.assertIn(word, tool["description"])
 

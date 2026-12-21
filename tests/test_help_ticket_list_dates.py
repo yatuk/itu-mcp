@@ -97,7 +97,7 @@ class ListToolTests(unittest.TestCase):
         self.assertEqual(item["missing_fields"], [])
 
     def test_description_and_schema_default_agree(self) -> None:
-        tool = next(tool for tool in PORTAL_TOOLS if tool["name"] == "obs_get_help_tickets")
+        tool = next(tool for tool in PORTAL_TOOLS if tool["name"] == "portal_get")
         self.assertIs(tool["inputSchema"]["properties"]["include_details"]["default"], False)
         description = tool["description"]
         self.assertNotIn("enriched from the help desk by default", description)

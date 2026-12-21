@@ -143,7 +143,11 @@ class RegistrationProtocolTests(unittest.TestCase):
     def test_actual_protocol_argument_schemas_match_registration_methods(self) -> None:
         tools = self.result["tools"]
         draft = tools["obs_get_registration_draft"]["inputSchema"]
-        self.assertEqual(draft.get("properties"), {})
+        # Its only argument is the view selector (obs_get_registration_draft_crns merged in).
+        self.assertEqual(set(draft.get("properties")), {"view"})
+        self.assertEqual(draft["properties"]["view"]["enum"], ["full", "crns"])
+        self.assertEqual(draft["properties"]["view"]["default"], "full")
+        self.assertNotIn("required", draft)
         group = tools["obs_get_elective_group"]["inputSchema"]
         self.assertEqual(group["properties"]["group_id"]["type"], "integer")
         self.assertIn("group_id", group["required"])

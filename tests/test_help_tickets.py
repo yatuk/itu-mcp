@@ -301,9 +301,10 @@ class HelpToolTests(unittest.TestCase):
         self.assertNotIn('has_reply', item['missing_fields'])
 
     def test_detail_is_registered_remotely_with_readonly_annotations(self):
-        self.assertIn('get_help_ticket', REMOTE_TOOL_NAMES)
+        # The detail read is portal_get(kind="help_ticket").
+        self.assertIn('portal_get', REMOTE_TOOL_NAMES)
         mcp = Mock()
-        register_tools(mcp, self.app, ['get_help_ticket'])
+        register_tools(mcp, self.app, ['portal_get'])
         kwargs = mcp.add_tool.call_args.kwargs
         self.assertTrue(kwargs['annotations'].readOnlyHint)
         self.assertFalse(kwargs['annotations'].destructiveHint)

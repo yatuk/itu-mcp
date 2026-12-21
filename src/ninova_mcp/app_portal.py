@@ -6,11 +6,16 @@ All of them need a login: each one goes through the Portal SSO session.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any, Literal
+
+from pydantic import Field
 
 from .client import NinovaClient, NinovaError
 from .operator_settings import SENSITIVE_OUTPUT_DISABLED_NOTE, sensitive_output_allowed
+from .obs_tool_modes import select_kind_arguments
 from .parsing import clean_text, normalize_lookup_text
+from .tool_metadata.portal import PORTAL_GET_PROPERTIES
+from .tool_params import publish_parameter_schema
 
 
 def _unique_allergens(effects: Any) -> list[dict[str, Any]]:
@@ -541,6 +546,85 @@ class PortalToolsMixin:
             "application_history": history,
             "untrusted_external_content": True,
         }
+
+    def portal_get(
+        self,
+        kind: str,
+        include_accounts: bool = False,
+        sections: list[str] | None = None,
+        event_id: str | None = None,
+        notification_id: str | None = None,
+        include_all: bool = False,
+        query: str | None = None,
+        include_details: bool = False,
+        ticket_id: str | None = None,
+        include_sensitive: bool = False,
+        limit: int | None = None,
+    ) -> dict[str, Any]:
+        """One İTÜ Portal page read, dispatched by kind to the method that reads it."""
+        method, arguments = select_kind_arguments("kind", kind, _PORTAL_GET_METHODS, _PORTAL_GET_PARAM_KINDS, {
+            "include_accounts": include_accounts,
+            "sections": sections,
+            "event_id": event_id,
+            "notification_id": notification_id,
+            "include_all": include_all,
+            "query": query,
+            "include_details": include_details,
+            "ticket_id": ticket_id,
+            "include_sensitive": include_sensitive,
+            "limit": limit,
+        })
+        if kind == "help_ticket" and ticket_id is None:
+            raise ValueError("ticket_id is required for kind=help_ticket.")
+        return getattr(self, method)(**arguments)
+
+
+_PORTAL_GET_METHODS: dict[str, str] = {
+    "campus_card": "obs_get_campus_card",
+    "cloud_quota": "obs_get_cloud_quota",
+    "scholarships": "portal_get_scholarships",
+    "dorm_applications": "portal_get_dorm_applications",
+    "internship_announcements": "portal_get_internship_announcements",
+    "campus_events": "get_campus_events",
+    "notifications": "obs_get_notifications",
+    "help_tickets": "obs_get_help_tickets",
+    "help_ticket": "get_help_ticket",
+}
+_PORTAL_GET_PARAM_KINDS: dict[str, tuple[str, ...]] = {
+    "include_accounts": ("cloud_quota",),
+    "sections": ("internship_announcements",),
+    "event_id": ("campus_events",),
+    "notification_id": ("notifications",),
+    "include_all": ("notifications",),
+    "query": ("help_tickets",),
+    "include_details": ("help_tickets",),
+    "ticket_id": ("help_ticket",),
+    "include_sensitive": ("help_ticket",),
+    "limit": ("campus_events", "notifications", "help_tickets"),
+}
+PortalGetKind = Literal[
+    "campus_card", "cloud_quota", "scholarships", "dorm_applications", "internship_announcements",
+    "campus_events", "notifications", "help_tickets", "help_ticket",
+]
+publish_parameter_schema(
+    PortalToolsMixin.portal_get,
+    **{
+        name: Annotated[annotation, Field(description=PORTAL_GET_PROPERTIES[name]["description"])]
+        for name, annotation in {
+            "kind": PortalGetKind,
+            "include_accounts": bool,
+            "sections": list[str] | None,
+            "event_id": str | None,
+            "notification_id": str | None,
+            "include_all": bool,
+            "query": str | None,
+            "include_details": bool,
+            "ticket_id": str | None,
+            "include_sensitive": bool,
+            "limit": int | None,
+        }.items()
+    },
+)
 
 
 def _first_table(section: dict[str, Any], key: str) -> dict[str, Any]:
