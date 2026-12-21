@@ -112,7 +112,7 @@ only the groups you need. Each tool belongs to exactly one group:
 
 | Toolset | Tools | What it covers |
 |---|---|---|
-| `core` | 3 | Always on: `auth_status`, `refresh_session`, `obs_auth_status` |
+| `core` | 7 | Always on: `auth_status`, `refresh_session`, `obs_auth_status`, `get_digest`, `get_week_overview`, `list_toolsets`, `enable_toolset` |
 | `ninova` | 20 | Ninova courses: dashboard, announcements, files, assignments, grades, upload, change tracking and deadlines |
 | `files` | 6 | Read, crawl and download Ninova pages and files, text extraction, snapshots |
 | `obs` | 14 | OBS student record: profile, grades, schedule, attendance, transcript |
@@ -151,6 +151,12 @@ export NINOVA_DISABLED_TOOLSETS="library,mail"   # or: switch these off
   startup with a message that lists the valid names; it is never ignored.
 - The variables are read once at startup, from the environment or the `.env` file.
   Restart the server (or the MCP client) after changing them.
+- To turn an off group on without a restart, the assistant can call `list_toolsets` and then
+  `enable_toolset` with the group name. The server registers the group's tools and sends
+  `notifications/tools/list_changed`; clients that support it show the new tools at once, others
+  need a restart (or `NINOVA_TOOLSETS=default,<group>`). Groups in `NINOVA_DISABLED_TOOLSETS` cannot
+  be enabled, write tools keep their own switches, and the change lasts until the server stops.
+  Local stdio server only; the remote server already publishes every group it allows.
 - Prompts and resources are not affected. A prompt can mention a tool from a group you
   switched off.
 

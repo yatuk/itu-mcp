@@ -90,7 +90,11 @@ class PartitionTests(unittest.TestCase):
         # remote server leaves them out. The diagnostics are served remotely.
         overviews = {"get_digest", "get_week_overview"}
         self.assertLessEqual(overviews, CORE_TOOL_NAMES)
-        self.assertFalse((CORE_TOOL_NAMES - overviews) & REMOTE_EXCLUDED_TOOLS)
+        # list_toolsets/enable_toolset are local only: the remote server
+        # already publishes every group it allows.
+        dynamic = {"list_toolsets", "enable_toolset"}
+        self.assertLessEqual(dynamic, REMOTE_EXCLUDED_TOOLS)
+        self.assertFalse((CORE_TOOL_NAMES - overviews - dynamic) & REMOTE_EXCLUDED_TOOLS)
         self.assertFalse(CORE_TOOL_NAMES & MAIL_TOOL_NAMES)
 
     def test_mail_toolset_matches_mail_tool_names(self) -> None:
