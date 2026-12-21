@@ -286,7 +286,9 @@ class WriteTests(unittest.TestCase):
         self.app.state_dir = self.state
         self.session = FakeSession(_tree())
         self.app._kovan = _client(self.session)
-        self.local = Path(self.tmp.name) / "odev.pdf"
+        self.downloads = self.state / "downloads"
+        self.downloads.mkdir(parents=True, exist_ok=True)
+        self.local = self.downloads / "odev.pdf"
         self.local.write_bytes(b"%PDF-1.4 test")
 
     def _writes(self) -> list[str]:
@@ -365,9 +367,9 @@ class WriteTests(unittest.TestCase):
     def test_upload_refuses_hidden_key_and_executable_files(self) -> None:
         for name in (".secret.pdf", "id.pem", "run.exe", "x.env"):
             with self.subTest(name=name):
-                path = Path(self.tmp.name) / name
+                path = self.downloads / name
                 path.write_bytes(b"x")
-                with self.assertRaises(KovanError):
+                with self.assertRaisesRegex(KovanError, "cannot be uploaded"):
                     self.app.kovan_upload(str(path), "/Belgeler/")
         self.state.mkdir(parents=True, exist_ok=True)
         cookie = self.state / "cookies.json"
@@ -375,6 +377,25 @@ class WriteTests(unittest.TestCase):
         with self.assertRaises(KovanError):
             self.app.kovan_upload(str(cookie), "/Belgeler/")
         self.assertEqual(self._writes(), [])
+
+    def test_upload_takes_files_only_from_the_downloads_directory(self) -> None:
+        outside = Path(self.tmp.name) / "belge.pdf"
+        outside.write_bytes(b"%PDF-1.4 private")
+        extra = {"NINOVA_EXTRA_READ_DIRS": self.tmp.name, "NINOVA_EXTRA_DOWNLOAD_DIRS": self.tmp.name}
+        for raw in (str(outside), "../../belge.pdf", str(self.downloads / ".." / ".." / "belge.pdf")):
+            with self.subTest(raw=raw), patch.dict(os.environ, extra):
+                with self.assertRaisesRegex(KovanError, "downloads directory"):
+                    self.app.kovan_upload(raw, "/Belgeler/")
+        link = self.downloads / "link.pdf"
+        try:
+            link.symlink_to(outside)
+        except OSError:
+            pass  # Windows without the symlink privilege.
+        else:
+            with self.assertRaisesRegex(KovanError, "downloads directory"):
+                self.app.kovan_upload(str(link), "/Belgeler/")
+        self.assertEqual(self._writes(), [])
+        self.assertEqual(self.app.kovan_upload("odev.pdf", "/Belgeler/")["remote_path"], "/Belgeler/odev.pdf")
 
     def test_move_never_replaces(self) -> None:
         with self.assertRaisesRegex(KovanError, "already exists"):

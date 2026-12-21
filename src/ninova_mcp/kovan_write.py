@@ -25,7 +25,7 @@ from typing import Any
 
 from .interaction import _clean, confirm_write, public_confirmation
 from .kovan_client import KovanClient, KovanError, KovanTransportError, normalize_path
-from .local_files import DANGEROUS_EXTENSIONS, LocalFileError, downloads_dir, resolve_upload_file
+from .local_files import DANGEROUS_EXTENSIONS, LocalFileError, downloads_dir, resolve_downloads_file
 from .operator_settings import env_flag
 
 WRITES_ENV = "NINOVA_KOVAN_WRITES"
@@ -112,13 +112,18 @@ def _describe(entry: dict[str, Any]) -> str:
 
 
 def read_local_upload(raw: str, state_dir: Path) -> tuple[Path, bytes]:
-    """The local file to upload, checked like a mail attachment."""
+    """The local file to upload; only files in the downloads directory qualify.
+
+    An upload followed by a public link would publish any file the model can
+    name, and a client without a dialog cannot show the user the path. So the
+    user has to put the file in the downloads directory first.
+    """
     try:
-        path = resolve_upload_file(raw, state_dir=state_dir)
+        path = resolve_downloads_file(raw, state_dir=state_dir, what="local_path")
     except LocalFileError as exc:
         raise KovanError(str(exc)) from exc
     downloads = downloads_dir(state_dir).resolve()
-    visible = path.relative_to(downloads) if path.is_relative_to(downloads) else path
+    visible = path.relative_to(downloads)
     suffix = path.suffix.lower()
     if any(part.startswith(".") for part in visible.parts) or suffix in _SECRET_SUFFIXES:
         raise KovanError("Hidden files and key files cannot be uploaded to Kovan.")

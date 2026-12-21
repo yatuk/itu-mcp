@@ -163,6 +163,22 @@ def resolve_upload_file(raw: str | os.PathLike[str], *, state_dir: Path) -> Path
     return resolved
 
 
+def resolve_downloads_file(raw: str | os.PathLike[str], *, state_dir: Path, what: str = "file_path") -> Path:
+    """Return the real path of a file inside the downloads directory, or raise.
+
+    Stricter than ``resolve_upload_file``: the directories an operator adds
+    for reading or downloading do not count, and links that lead out of the
+    downloads directory are refused. A relative name is taken from there.
+    """
+    try:
+        return _confine(raw, state_dir=state_dir, extras=[], what=what)
+    except LocalFileError as exc:
+        raise LocalFileError(
+            f"{what} must be a file inside the server's downloads directory "
+            f"({downloads_dir(state_dir).resolve()}). Ask the user to copy the file there first."
+        ) from exc
+
+
 def resolve_readable_file(raw: str | os.PathLike[str], *, state_dir: Path) -> Path:
     """Return the real path of a file the text tools may read, or raise."""
     resolved = _confine(

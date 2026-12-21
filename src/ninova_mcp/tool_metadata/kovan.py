@@ -86,14 +86,15 @@ KOVAN_TOOLS: list[dict[str, Any]] = [
         "name": "kovan_upload",
         "title": "Kovan: Upload File",
         "description": (
-            "Upload one local file (up to 100 MiB) to Kovan. remote_path names the new file, or a folder ending "
+            "Upload one file from the server's downloads directory (up to 100 MiB) to Kovan; files elsewhere are "
+            "refused, so the user copies them there first. remote_path names the new file, or a folder ending "
             "in '/' to keep the local name. An existing file is replaced only with overwrite=true. Hidden files, "
             "key files and executables cannot be uploaded." + _WRITE_NOTE
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "local_path": {"type": "string", "maxLength": 1024, "description": "Absolute path of the local file."},
+                "local_path": {"type": "string", "maxLength": 1024, "description": "File in the downloads directory: its name, or its absolute path."},
                 "remote_path": _REQUIRED_PATH,
                 "overwrite": {"type": "boolean", "default": False},
                 **_CONFIRM,

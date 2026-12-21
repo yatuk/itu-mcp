@@ -132,7 +132,8 @@ on every request; it goes only to that one host, over HTTPS with a verified cert
 every redirect hop is checked against the host. Remote paths cannot leave the student's own
 files. The write tools (upload, new folder, move, delete to the trash bin, public links) are on
 by default like mail writing, each needs a preview and a code bound to the exact change, and
-`NINOVA_KOVAN_WRITES=0` switches them off. A public link makes the item reachable by anyone who
+`NINOVA_KOVAN_WRITES=0` switches them off. `kovan_upload` takes files only from the downloads
+directory, so an upload followed by a public link cannot publish other files on the computer. A public link makes the item reachable by anyone who
 has it, so do not set `kovan_create_share_link` to always allow. No Kovan tool is served by the
 remote HTTP server.
 

@@ -82,7 +82,8 @@
 - Final tahmini açık kalan kısım için sınav bileşenlerini esas alıyor ve tek sayı yerine aralık veriyor
 - Yeni `kovan` grubu: İTÜ Kovan dosya bulutunda listeleme, ada göre arama, dosya metni okuma, indirme, kota ve
   paylaşımlar. Yükleme, klasör açma, taşıma, çöp kutusuna silme ve herkese açık bağlantı da var; her biri önce
-  önizleme ve onay kodu istiyor, tekrar denenmiyor. Açık gelir, `NINOVA_KOVAN_WRITES=0` ile kapanır. Uzak sunucuda
+  önizleme ve onay kodu istiyor, tekrar denenmiyor. Yalnızca sunucunun `downloads` klasöründeki dosyalar
+  yüklenebiliyor. Açık gelir, `NINOVA_KOVAN_WRITES=0` ile kapanır. Uzak sunucuda
   sunulmaz
 - Yeni `get_digest`: mail, duyuru, not, teslim, yoklama, fizik havuzu ve Turnitin makbuzları tek çağrıda. En başta
   son özetten beri değişenler var: yeni not, yeni ya da düzenlenmiş duyuru (değişen satırlarla), ertelenen teslim,

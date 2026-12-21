@@ -624,7 +624,8 @@ Reading:
 
 Writing. On by default, like mail; `NINOVA_KOVAN_WRITES=0` switches all five off:
 
-- `kovan_upload`: one local file, up to 100 MiB. Hidden files, key files and executables are
+- `kovan_upload`: one file from the server's downloads directory (`~/.ninova_state/downloads` by
+  default), up to 100 MiB. Files anywhere else are refused; copy the file there first. Hidden files, key files and executables are
   refused, as for mail attachments. An existing file is replaced only with `overwrite=true`.
 - `kovan_create_folder`, `kovan_move` (also renames; never replaces an existing item).
 - `kovan_delete`: Kovan moves the item to its trash bin, where it can be restored from the web page.
