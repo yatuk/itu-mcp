@@ -27,43 +27,23 @@ CAMPUS_TOOLS: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "get_shuttle_schedule",
-        "title": "İTÜ Shuttle Schedule",
+        "name": "campus_info",
+        "title": "İTÜ Campus Info",
         "description": (
-            "Read the official SKS campus ring/shuttle timetables and stop lists of the Ayazağa "
-            "campus (public): the in-campus ring, the staff housing (kamu konutları) service and "
-            "the KYK Mühendishane dormitory service, weekday and weekend. 'validity_note' is the "
-            "page's own sentence on the date the tables apply from."
+            "Public campus info: kind='shuttle' reads the official SKS ring/shuttle timetables and stop lists of the Ayazağa campus (weekday and weekend; 'validity_note' is the page's own date sentence); kind='locations' searches the official OBS building code list used in course schedules (buildings, sub_locations, pseudo_entries; teaching buildings and sports areas only, no addresses); kind='sports' reads weekday/weekend opening hours of sports facilities (closed_days, note)."
         ),
         "inputSchema": {
             "type": "object",
-            "properties": {"route": {"type": "string"}, "day_type": {"type": "string", "description": "Optional page text filter, e.g. hafta içi/hafta sonu."}},
+            "properties": {
+                "kind": {"type": "string", "enum": ["shuttle", "locations", "sports"]},
+                "route": {"type": "string", "description": "shuttle only: route name filter."},
+                "day_type": {"type": "string", "description": "shuttle only: page text filter, e.g. hafta içi/hafta sonu."},
+                "query": {"type": "string", "description": "locations only: building code or part of a name, case and accents ignored (e.g. 'BBB', 'bilgisayar')."},
+                "facility": {"type": "string", "description": "sports only: facility name filter."},
+            },
+            "required": ["kind"],
             "additionalProperties": False,
         },
-    },
-    {
-        "name": "search_campus_locations",
-        "title": "Search Campus Buildings",
-        "description": (
-            "Search the official OBS building code list used in course schedules (public). "
-            "'locations' are buildings (code and name), 'sub_locations' are block or room codes "
-            "inside a building (the source lists DZB only this way, without a building name), and "
-            "'pseudo_entries' are rows that are not places (online teaching, to be announced). The "
-            "list covers teaching buildings and sports areas only: no library, cafeteria or "
-            "dormitory, no addresses or coordinates."
-        ),
-        "inputSchema": {"type": "object", "properties": {"query": {"type": "string", "description": "Building code or part of a building name, case and accents ignored (e.g. 'BBB', 'bilgisayar')."}}, "additionalProperties": False},
-    },
-    {
-        "name": "get_sports_facility_hours",
-        "title": "Sports Facility Hours",
-        "description": (
-            "Read official weekday/weekend opening hours for İTÜ sports facilities (public). Each "
-            "period has opens/closes as HH:MM and closed=true when the facility does not open in "
-            "that period. A closure written into the facility name on the page, such as "
-            "'(Pazartesi Kapalı)', is returned in closed_days and note."
-        ),
-        "inputSchema": {"type": "object", "properties": {"facility": {"type": "string"}}, "additionalProperties": False},
     },
     {
         "name": "get_itu_announcements",

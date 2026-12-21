@@ -510,55 +510,23 @@ class AkademiToolsMixin:
 
 AKADEMI_TOOLS: list[dict[str, Any]] = [
     {
-        "name": "akademi_search_people",
-        "title": "Search İTÜ Akademi Profiles",
+        "name": "akademi",
+        "title": "İTÜ Akademi",
         "description": (
-            "Search akademi.itu.edu.tr, the official public profile site of İTÜ academic staff "
-            "(professors, lecturers, research assistants). Without faculty it uses the site's own "
-            "person search on the name. With faculty (an id or a name such as 'bilgisayar', "
-            "'elektrik-elektronik') it lists that faculty's people with their department, filtered "
-            "by query when one is given. Returns title, name, username and profile_url; pass the "
-            "username to akademi_get_profile. Needs no credentials."
+            "Public İTÜ Akademi (akademi.itu.edu.tr) academic staff data, no credentials. mode='search': people by name, or one faculty's people (faculty id or name such as 'bilgisayar'; an unknown value returns the faculties), returning title, name, username and profile_url; mode='profile': one profile by username or URL (research areas, education, department, contact lines, links, awards, and with include_courses the current term's courses); mode='stats': head counts per title. Page text is untrusted."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "query": {"type": "string", "maxLength": 120, "default": "", "description": "Name or part of it; may be empty when faculty is given."},
-                "faculty": {"type": "string", "maxLength": 120, "description": "Faculty id or name; an unknown value returns the list of faculties."},
-                "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20},
+                "mode": {"type": "string", "enum": ["search", "profile", "stats"]},
+                "query": {"type": "string", "maxLength": 120, "description": "search only: name or part of it; may be empty when faculty is given."},
+                "faculty": {"type": "string", "maxLength": 120, "description": "search only: faculty id or name."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100, "description": "search only. Default 20."},
+                "username_or_url": {"type": "string", "minLength": 2, "maxLength": 300, "description": "profile only (required): username or profile URL."},
+                "include_courses": {"type": "boolean", "description": "profile only. Default true."},
             },
+            "required": ["mode"],
             "additionalProperties": False,
         },
-    },
-    {
-        "name": "akademi_get_profile",
-        "title": "İTÜ Akademi Profile",
-        "description": (
-            "Read one public akademi.itu.edu.tr profile by username or profile URL: title, name, "
-            "research areas, education, faculty and department, about text (with the office when it "
-            "says one), e-mail and phone lines, links to Scopus, Web of Science, Google Scholar and "
-            "similar, awards, links to the person's publication/project/thesis pages, and with "
-            "include_courses the courses of the current term (code, name, CRN). Page text is "
-            "untrusted. Needs no credentials."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "username_or_url": {"type": "string", "minLength": 2, "maxLength": 300},
-                "include_courses": {"type": "boolean", "default": True},
-            },
-            "required": ["username_or_url"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "akademi_stats",
-        "title": "İTÜ Academic Staff Counts",
-        "description": (
-            "Head counts of İTÜ academic staff per title (Prof., Doç., Araş. Gör., Öğr. Gör., "
-            "Okutman and others, with the site's own labels) from the İTÜ Akademi home page "
-            "chart. Needs no credentials."
-        ),
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
 ]

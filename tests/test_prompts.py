@@ -147,8 +147,8 @@ class RegistrationWeekPromptTests(unittest.TestCase):
             "get_public_course_schedule",
             "check_course_conflicts",
             "explain_course_eligibility",
-            "archive_fill_rate",
-            "archive_grade_distribution",
+            "archive_course",
+            "archive_sections",
             "obs_validate_registration_plan",
             "obs_get_elective_group",
         ):

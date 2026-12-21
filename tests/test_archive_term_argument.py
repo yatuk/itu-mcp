@@ -275,13 +275,9 @@ class SchemaTests(unittest.TestCase):
 
     # Every archive tool parameter that carries a term or a CRN.
     EXPECTED = {
-        "archive_term_sections": {"term"},
-        "archive_fill_rate": {"crn", "term"},
-        "archive_list_branches": {"term"},
-        "archive_compare_terms": {"term_a", "term_b"},
-        "archive_grade_distribution": {"term"},
-        "archive_search_sections": {"term"},
-        "archive_exam_schedule": {"term"},
+        "archive_sections": {"term"},
+        "archive_course": {"crn", "term", "term_a", "term_b"},
+        "archive_meta": {"term"},
     }
 
     @staticmethod

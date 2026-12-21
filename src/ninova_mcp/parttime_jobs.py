@@ -277,43 +277,19 @@ class PartTimeToolsMixin:
 
 PARTTIME_TOOLS: list[dict[str, Any]] = [
     {
-        "name": "parttime_list_announcements",
-        "title": "Part-time Student Job Announcements",
+        "name": "parttime",
+        "title": "Part-time Student Work",
         "description": (
-            "Read the public announcements of İTÜ's part-time student work system "
-            "(yarizamanli.itu.edu.tr), newest first. kind='hiring' items carry the hiring unit, "
-            "announcement date, start date, number of positions, average weekly hours, gross hourly "
-            "pay in TRY and the application window; kind='student_notice' items are general notices "
-            "to working students. An empty list with 'message' means the site has no current "
-            "announcement. Does not sign in or apply. Needs no credentials."
+            "Public part-time student work system of İTÜ (yarizamanli.itu.edu.tr), no credentials; does not sign in or apply. kind='announcements': current hiring announcements (unit, dates, positions, weekly hours, gross hourly pay in TRY, application window) and student notices, newest first; kind='rules': the Usul ve Esaslar rules article by article; kind='units': units that may employ part-time students, optionally filtered by query."
         ),
         "inputSchema": {
             "type": "object",
-            "properties": {"limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 30}},
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "parttime_get_rules",
-        "title": "Part-time Student Work Rules",
-        "description": (
-            "Read the rules for part-time student work at Turkish universities as published on "
-            "yarizamanli.itu.edu.tr (Usul ve Esaslar), article by article: part, heading, article "
-            "number and text. Needs no credentials."
-        ),
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
-    },
-    {
-        "name": "parttime_list_units",
-        "title": "Units Hiring Part-time Students",
-        "description": (
-            "List the İTÜ units that may employ part-time students (Çalışılabilir Birimler), "
-            "optionally filtered by part of a unit name, case and accents ignored. Needs no "
-            "credentials."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {"query": {"type": "string", "maxLength": 120}},
+            "properties": {
+                "kind": {"type": "string", "enum": ["announcements", "rules", "units"]},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100, "description": "announcements only. Default 30."},
+                "query": {"type": "string", "maxLength": 120, "description": "units only: part of a unit name, case and accents ignored."},
+            },
+            "required": ["kind"],
             "additionalProperties": False,
         },
     },

@@ -66,7 +66,7 @@ def plan_next_term() -> str:
         "Gelecek dönem hangi dersleri almalıyım? Adım adım planla.\n\n"
         "1. `plan_remaining_courses()` çağır. Bu araç mezuniyet gereksinimlerini "
         "arşivdeki mevsimsellik ve hoca geçmişiyle zaten birleştiriyor — kalan "
-        "ders başına `archive_course_history` çağırıp elle birleştirme.\n"
+        "ders başına `archive_course(view='history')` çağırıp elle birleştirme.\n"
         "2. `plans` listesindeki her dersin `recommendation` alanını oku. "
         "`seasonality.only_season` doluysa o ders yılda tek dönem açılıyor "
         "demektir; bunları önceliklendir, kaçırılırsa bir yıl gecikir.\n"
@@ -116,21 +116,21 @@ def research_course(course: str) -> str:
     query = str(course).strip()
     return (
         f"\"{query}\" dersini arşivden araştır.\n\n"
-        f"1. Elinde tam ders kodu yoksa önce `archive_search_courses(query="
+        f"1. Elinde tam ders kodu yoksa önce `archive_find(kind='courses', query="
         f"\"{query}\")` ile kodu bul. Arşiv araması tüm dönemleri tarar ve "
         "dersin kaç dönemde görüldüğünü verir. `obs_search_courses` tam ders "
         "kodunu OBS kataloğunda doğrular, ad ya da kısmi kod aramasında aynı "
         "arşive düşer; iki araç da dersin bu dönem açıldığını göstermez.\n"
-        "2. Kod netleşince sırayla: `archive_course_history` (hangi dönemlerde "
-        "açılmış, kaç şube), `archive_who_taught` (kim, kaç dönem, ortalama "
-        "doluluk), `archive_fill_rate` (kontenjan dolma eğilimi).\n"
+        "2. Kod netleşince sırayla: `archive_course(view='history')` (hangi dönemlerde "
+        "açılmış, kaç şube), `archive_course(view='instructors')` (kim, kaç dönem, ortalama "
+        "doluluk), `archive_course(view='fill_rate')` (kontenjan dolma eğilimi).\n"
         "3. **`coverage` alanını her sonuçta raporla.** Boş sonucun üç ayrı "
         "anlamı var ve araç hangisi olduğunu söylüyor: `term_missing` (o dönem "
         "hiç kaydedilmemiş), `branch_absent_from_term` (branş o dönemin "
         "dökümünde yok), `covered` (veri var, filtreye uyan yok). Yalnızca "
         "sonuncusu 'açılmadı' demeye yaklaşır — ilk ikisi veri eksikliğidir.\n\n"
         "Özetle: bu ders hangi mevsimde açılıyor, kim veriyor, dolar mı? "
-        "Kontenjan verisinin anlık olmadığını hatırlat: `archive_fill_rate(crn=...)` "
+        "Kontenjan verisinin anlık olmadığını hatırlat: `archive_course(view='fill_rate', crn=...)` "
         "sonucundaki `note`, `last_snapshot_age_days` ve `scan_active` alanlarını aktar. "
         "Arşiv kayıt ve ekle-bırak haftaları dışında taramayı durdurur; günlük tazelenme "
         "varsayma. `enrolment_not_captured` işaretli dönemlerde kayıtlı sayısı bilinmiyor "
@@ -261,16 +261,16 @@ def registration_week(candidates: str) -> str:
         "bildir ama OBS yetkili kaynaktır; `available=false` uyuşma sayılmaz."
     )
     lines.append(
-        "4. **Geçmiş doluluk.** Her ders kodu için `archive_fill_rate(course_code=...)` "
+        "4. **Geçmiş doluluk.** Her ders kodu için `archive_course(view='fill_rate', course_code=...)` "
         "çağır: `average_fill_ratio`, `always_fills` ve dönem dönem `offerings`. "
         "`sections_with_quota_data` 0 ise doluluk verisi yok demektir, 'dolmuyor' demek "
-        "değildir. Bu dönemin belirli bir şubesi için `archive_fill_rate(crn=...)` günlük "
+        "değildir. Bu dönemin belirli bir şubesi için `archive_course(view='fill_rate', crn=...)` günlük "
         "kontenjan serisini verir; hata dönerse o CRN izlenmiyor demektir. Eksik dönem "
-        "şüphesi varsa `archive_term_sections` sonucundaki `coverage` alanına bak: "
+        "şüphesi varsa `archive_sections(mode='term')` sonucundaki `coverage` alanına bak: "
         "`term_missing` ve `branch_absent_from_term` veri eksikliğidir, 'açılmadı' değil."
     )
     lines.append(
-        "5. **Geçmiş not dağılımı.** Her ders kodu için `archive_grade_distribution("
+        "5. **Geçmiş not dağılımı.** Her ders kodu için `archive_course(view='grades', "
         "course_code)` çağır ve `coverage` alanını raporla: `branch_grades_missing` ve "
         "`course_absent_from_grades` 'dağılım kaydedilmemiş' demektir, 'herkes geçti' ya da "
         "'ders yok' değil. `related_codes` altındaki kardeş kodu (örn. `BLG 212` ile "
@@ -297,7 +297,7 @@ def registration_week(candidates: str) -> str:
         "veri bulunmayan dersler.\n"
     )
     lines.append(
-        "Kontenjan sayıları anlık değildir (son görüntünün yaşı `archive_fill_rate` sonucundaki `last_snapshot_age_days` alanında; arşiv kayıt haftaları dışında taramayı durdurur) ve kayıt saatinde "
+        "Kontenjan sayıları anlık değildir (son görüntünün yaşı `archive_course(view='fill_rate')` sonucundaki `last_snapshot_age_days` alanında; arşiv kayıt haftaları dışında taramayı durdurur) ve kayıt saatinde "
         "değişir. Hiçbir şeyin kaydedilmediğini, derse yazılmanın OBS'de elle yapılacağını "
         "ve son kararı OBS ekranının vereceğini hatırlat.\n"
     )

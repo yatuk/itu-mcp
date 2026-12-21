@@ -433,7 +433,7 @@ class ResearchCoursePromptTests(unittest.TestCase):
     def test_prompt_does_not_claim_the_lookup_sees_only_the_active_term(self) -> None:
         text = research_course("BLG 335E")
         self.assertNotIn("yalnızca aktif dönemi görür", text)
-        self.assertIn("archive_search_courses", text)
+        self.assertIn("archive_find", text)
         self.assertIn("obs_search_courses", text)
 
 

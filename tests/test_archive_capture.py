@@ -431,14 +431,12 @@ class CapacityNotCapturedTests(unittest.TestCase):
 
     def test_descriptions_explain_the_flag(self) -> None:
         described = {tool["name"]: tool["description"] for tool in (*ARCHIVE_HISTORY_TOOLS, *ARCHIVE_DATASET_TOOLS)}
-        for name in (
-            "archive_course_history", "archive_who_taught", "archive_fill_rate",
-            "archive_term_sections", "archive_compare_terms", "archive_search_sections",
-        ):
+        # archive_course covers history, instructors, fill_rate and compare;
+        # archive_sections covers term sections and the term-wide search.
+        for name in ("archive_course", "archive_sections"):
             self.assertIn("capacity_not_captured", described[name], name)
             self.assertIn("enrolment_not_captured", described[name], name)
-        for name in ("archive_course_history", "archive_who_taught", "archive_fill_rate"):
-            self.assertIn("capture_basis", described[name], name)
+        self.assertIn("capture_basis", described["archive_course"])
 
 
 # Counts the tools work out themselves. A 0 here is a result, never a source cell.

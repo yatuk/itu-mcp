@@ -67,12 +67,10 @@ OBS_WRITE_TOOL_NAMES = (
 )
 OBS_REGISTRATION_WRITE_TOOL_NAMES = {"obs_save_registration_draft"}
 KOVAN_READ_TOOL_NAMES = {
-    "kovan_list",
-    "kovan_search",
-    "kovan_get_quota",
+    "kovan_browse",
+    "kovan_info",
     "kovan_read_file",
     "kovan_download",
-    "kovan_list_shares",
 }
 # Switched off with NINOVA_KOVAN_WRITES=0 and never offered by the remote server.
 KOVAN_WRITE_TOOL_NAMES = {
@@ -101,9 +99,7 @@ REMOTE_EXCLUDED_TOOLS = {
     "proquest_search",
     # Third-party student site: a shared remote server would query it for
     # everyone, so instructor ratings stay on the student's own machine.
-    "hocametre_search_instructors",
-    "hocametre_get_instructor",
-    "hocametre_lookup_instructors",
+    "hocametre_instructors",
     "hocametre_rate_course_sections",
     "read_page",
     "library_renew_loan",

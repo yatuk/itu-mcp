@@ -33,11 +33,12 @@ from ninova_mcp.archive_client import (
     branch_path_segment,
     term_path_segment,
 )
-from ninova_mcp.archive_tools import ARCHIVE_DATASET_TOOLS, PREREQUISITE_RULE_TOOL
+from ninova_mcp.archive_tools import PREREQUISITE_RULE_TOOL
 from ninova_mcp.server import (
     LOCAL_TOOL_NAMES,
     REMOTE_TOOL_NAMES,
     STATEFUL_TOOL_NAMES,
+    TOOLS,
     NinovaMcpApp,
 )
 
@@ -206,7 +207,10 @@ def make_app(documents: dict[str, Any] | None = None) -> tuple[NinovaMcpApp, Fak
 
 
 class RegistrationTests(unittest.TestCase):
-    NEW_TOOLS = [
+    # The six dataset tools are published through these merged tools; the
+    # methods below stay on the app as their implementation.
+    NEW_TOOLS = ["archive_course", "archive_sections", "archive_meta"]
+    METHODS = [
         "archive_grade_distribution",
         "archive_course_catalog",
         "archive_course_unlocks",
@@ -217,9 +221,11 @@ class RegistrationTests(unittest.TestCase):
 
     def test_all_six_are_registered_and_callable(self) -> None:
         app = NinovaMcpApp()
-        self.assertEqual([tool["name"] for tool in ARCHIVE_DATASET_TOOLS], self.NEW_TOOLS)
         for name in self.NEW_TOOLS:
             self.assertIn(name, LOCAL_TOOL_NAMES)
+            self.assertTrue(callable(getattr(app, name)))
+        for name in self.METHODS:
+            self.assertNotIn(name, LOCAL_TOOL_NAMES)
             self.assertTrue(callable(getattr(app, name)))
 
     def test_read_only_and_available_remotely(self) -> None:
@@ -316,7 +322,7 @@ class GradeDistributionTests(unittest.TestCase):
         self.assertEqual(english["related_codes"], [{"course_code": "TST 101", "term_count": 2}])
         # What related_codes means is said once, in the tool description.
         self.assertNotIn("related_codes_note", english)
-        described = next(t for t in ARCHIVE_DATASET_TOOLS if t["name"] == "archive_grade_distribution")
+        described = next(t for t in TOOLS if t["name"] == "archive_course")
         self.assertIn("never merged", described["description"])
         self.assertIn("do not add them up", described["description"])
         # Identical numbers under both codes are pointed out, term by term.
@@ -438,7 +444,7 @@ class CourseUnlocksTests(unittest.TestCase):
         self.assertEqual(result["depth"], "direct")
         # The caveat is constant, so it lives in the description, not in every result.
         self.assertNotIn("caveat", result)
-        described = next(t for t in ARCHIVE_DATASET_TOOLS if t["name"] == "archive_course_unlocks")
+        described = next(t for t in TOOLS if t["name"] == "archive_course")
         self.assertIn("explain_course_eligibility", described["description"])
         self.assertIn("Ve/Veya", described["description"])
         self.assertIn("minimum letter grades", described["description"])
@@ -690,7 +696,7 @@ class ArchiveStatusTests(unittest.TestCase):
             self.assertNotIn("stale", key)
         # Said once in the description instead of in every result.
         self.assertNotIn("note", result)
-        described = next(t for t in ARCHIVE_DATASET_TOOLS if t["name"] == "archive_status")
+        described = next(t for t in TOOLS if t["name"] == "archive_meta")
         self.assertIn("is not an error", described["description"])
         self.assertIn("data_age_days", described["description"])
 
