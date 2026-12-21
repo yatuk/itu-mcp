@@ -42,13 +42,15 @@ class ToolsetError(RuntimeError):
 # name -> (one-line description, tool names). Order is the display order.
 TOOLSETS: dict[str, tuple[str, tuple[str, ...]]] = {
     "core": (
-        "Always on: login and session diagnostics, and the overview tools",
+        "Always on: login and session diagnostics, the overview tools, and listing or enabling toolsets",
         (
             "auth_status",
             "refresh_session",
             "obs_auth_status",
             "get_digest",
             "get_week_overview",
+            "list_toolsets",
+            "enable_toolset",
         ),
     ),
     "ninova": (
@@ -365,6 +367,17 @@ def enabled_toolsets(
     active -= denied
     active.add(CORE_TOOLSET)
     return [name for name in TOOLSET_NAMES if name in active]
+
+
+def denied_toolsets(env: Mapping[str, str] | None = None) -> list[str]:
+    """Return the groups named in ``NINOVA_DISABLED_TOOLSETS``.
+
+    ``enable_toolset`` refuses these, so an operator's deny list also holds
+    for groups turned on while the server runs.
+    """
+    env = os.environ if env is None else env
+    denied = set(_parse(DENY_ENV, env))
+    return [name for name in TOOLSET_NAMES if name in denied]
 
 
 def filter_tool_names(

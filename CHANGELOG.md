@@ -24,6 +24,10 @@
   ve özet araçları (`get_digest`, `get_week_overview`). Diğer gruplar `NINOVA_TOOLSETS=all` ya da
   `NINOVA_TOOLSETS=default,<grup>` ile açılıyor. `itu-mcp setup` Claude Code'u `all` ile kuruyor. Eski
   davranış için `NINOVA_TOOLSETS=all`
+- Kapalı bir araç grubu sohbet sırasında açılabiliyor: `list_toolsets` grupları ve açık olup olmadıklarını
+  listeliyor, `enable_toolset` bir grubu sunucuyu yeniden başlatmadan açıyor ve istemciye araç listesinin
+  değiştiğini bildiriyor (`tools/list_changed`). `NINOVA_DISABLED_TOOLSETS` ile kapatılan gruplar açılmıyor,
+  yazma araçlarının kendi ayarları geçerli kalıyor. Yalnız yerel sunucuda var
 - Yeni OBS okuma araçları: ekle/bırak geçmişi, OBS duyuruları, ders anketleri, akademik takvim, seçmeli grup
   dersleri, mikro kredi belgesi, çift ana dal ve yan dal mezuniyet durumu, not dağılımı, mezuniyet töreni
 - Yeni OBS yazma araçları, her biri önizleme ve onay koduyla: kayıt taslağını silme, iletişim bilgisi ekleme,

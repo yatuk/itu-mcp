@@ -24,6 +24,7 @@ SERVER_INSTRUCTIONS = (
     "pages, registration, graduation ceremony, hocametre, akademi and part-time jobs, the "
     "CalDAV calendar), say that the group is off and that NINOVA_TOOLSETS=all, or "
     "NINOVA_TOOLSETS=default,<group>, turns it on.\n\n"
+    "To turn an off group on now, call list_toolsets, then enable_toolset with its name.\n\n"
     "Overview tools, pick one: when the user asks for the current state or what is "
     "new ('güncel', 'güncel bak', 'ne değişti'), call get_digest first; it reads mail, "
     "announcements, grades, deadlines, attendance and the physics pool in one call and "

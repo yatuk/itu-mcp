@@ -19,6 +19,7 @@ from .moodle_tools import MOODLE_TOOLS
 from .parttime_jobs import PARTTIME_TOOLS
 from .seat_watch import SEAT_WATCH_STATEFUL_TOOL_NAMES, SEAT_WATCH_TOOLS
 from .tool_metadata import BASE_TOOLS
+from .tool_metadata.toolsets_meta import TOOLSET_TOOLS
 
 TOOLS: list[dict[str, Any]] = list(BASE_TOOLS)
 TOOLS.extend(ARCHIVE_DATASET_TOOLS)
@@ -29,6 +30,7 @@ TOOLS.extend(HOCAMETRE_TOOLS)
 TOOLS.extend(GRADES_OVERVIEW_TOOLS)
 TOOLS.extend(AKADEMI_TOOLS)
 TOOLS.extend(PARTTIME_TOOLS)
+TOOLS.extend(TOOLSET_TOOLS)
 LOCAL_TOOL_NAMES: list[str] = [tool["name"] for tool in TOOLS]
 MAIL_TOOL_NAMES = {
     "mail_status",
@@ -129,6 +131,10 @@ REMOTE_EXCLUDED_TOOLS |= OBS_WRITE_TOOL_NAMES
 REMOTE_EXCLUDED_TOOLS |= KOVAN_READ_TOOL_NAMES | KOVAN_WRITE_TOOL_NAMES
 # Sends the CalDAV password and writes the student's calendar; local only.
 REMOTE_EXCLUDED_TOOLS |= CALDAV_WRITE_TOOL_NAMES | {"calendar_caldav_status"}
+# The remote server already publishes every group it allows; turning groups
+# on while it runs is for the local stdio server only.
+DYNAMIC_TOOLSET_TOOL_NAMES = {"list_toolsets", "enable_toolset"}
+REMOTE_EXCLUDED_TOOLS |= DYNAMIC_TOOLSET_TOOL_NAMES
 REMOTE_TOOL_NAMES: list[str] = [
     name for name in LOCAL_TOOL_NAMES if name not in REMOTE_EXCLUDED_TOOLS
 ]
@@ -167,6 +173,8 @@ STATEFUL_TOOL_NAMES.add("kovan_download")
 STATEFUL_TOOL_NAMES |= CALDAV_WRITE_TOOL_NAMES
 # Signs in to a third-party platform and counts against a daily search limit.
 STATEFUL_TOOL_NAMES.add("proquest_search")
+# Registers more tools on the running server.
+STATEFUL_TOOL_NAMES.add("enable_toolset")
 DESTRUCTIVE_TOOL_NAMES = {
     "submit_assignment", "obs_save_registration_draft", "mail_send", "mail_update",
     "obs_delete_registration_draft", "obs_submit_course_registration", "obs_delete_ceremony_guest",

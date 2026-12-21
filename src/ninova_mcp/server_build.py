@@ -12,6 +12,7 @@ from typing import Any, Callable
 
 from . import toolsets as _toolsets
 from .app import NinovaMcpApp
+from .dynamic_toolsets import TOOL_LIST_CHANGING_TOOLS, ToolsetHost
 from .prompts import PROMPTS
 from .public_resources import register_public_resources
 from .resources import RESOURCES
@@ -91,10 +92,13 @@ def register_tools(
             *args: Any,
             __fn: Callable[..., Any] = fn,
             __interactive: bool = name in INTERACTIVE_TOOL_NAMES,
+            __name: str = name,
             **kwargs: Any,
         ) -> Any:
             async with gate.lock():
                 result = await runner.run(__fn, args, kwargs, interactive=__interactive)
+            if __name in TOOL_LIST_CHANGING_TOOLS and isinstance(result, dict) and result.get("tools_added"):
+                result["list_changed_sent"] = await _send_tool_list_changed(mcp)
             if isinstance(result, dict):
                 # Assigned, not setdefault: a payload passed through from a
                 # remote page must not be able to carry its own False here.
@@ -125,6 +129,44 @@ def register_tools(
             ),
             structured_output=name != "mail_get_attachment",
         )
+
+
+async def _send_tool_list_changed(mcp: Any) -> bool:
+    """Tell the client in the current request that the tool list changed.
+
+    Returns False when there is no request session or the send fails; the
+    tool result then still names the restart fallback.
+    """
+    try:
+        session = mcp.get_context().session
+        await session.send_tool_list_changed()
+    except Exception:
+        return False
+    return True
+
+
+def advertise_tool_list_changed(mcp: Any) -> None:
+    """Declare ``tools.listChanged: true`` in the initialize result.
+
+    FastMCP builds its initialization options without notification options,
+    so the capability would say false. ``enable_toolset`` changes the list,
+    so the stdio server advertises it.
+    """
+    from mcp.server.lowlevel.server import NotificationOptions
+
+    server = getattr(mcp, "_mcp_server", None)
+    original = getattr(server, "create_initialization_options", None)
+    if original is None:  # pragma: no cover - defensive against SDK changes
+        return
+
+    def create_initialization_options(
+        notification_options: Any = None, experimental_capabilities: Any = None,
+    ) -> Any:
+        if notification_options is None:
+            notification_options = NotificationOptions(tools_changed=True)
+        return original(notification_options, experimental_capabilities)
+
+    server.create_initialization_options = create_initialization_options
 
 
 def register_prompts(mcp: Any) -> None:
@@ -191,7 +233,18 @@ def build_stdio_server(app: NinovaMcpApp | None = None) -> Any:
     app = app or NinovaMcpApp()
     mcp = FastMCP(SERVER_NAME, instructions=SERVER_INSTRUCTIONS)
     apply_server_version(mcp)
-    register_tools(mcp, app, _toolsets.local_tool_names(LOCAL_TOOL_NAMES))
+    advertise_tool_list_changed(mcp)
+    # One gate for the tools registered now and any group enabled later.
+    gate = ToolCallGate()
+    selected = _toolsets.local_tool_names(LOCAL_TOOL_NAMES)
+    register_tools(mcp, app, selected, gate)
+    app._toolset_host = ToolsetHost(
+        enabled=_toolsets.enabled_toolsets(),
+        denied=_toolsets.denied_toolsets(),
+        available=LOCAL_TOOL_NAMES,
+        registered=selected,
+        register=lambda names: register_tools(mcp, app, names, gate),
+    )
     register_prompts(mcp)
     register_resources(mcp)
     register_public_resources(mcp, app)
