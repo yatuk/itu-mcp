@@ -74,8 +74,6 @@ class PlanningToolsMixin:
             "gpa", "mode", mode, current_gpa=current_gpa, current_credits=current_credits,
             target_gpa=target_gpa, future_credits=future_credits,
         )
-        assert current_gpa is not None and current_credits is not None
-        assert target_gpa is not None and future_credits is not None
         return self.calculate_target_gpa(
             current_gpa=current_gpa,
             current_credits=current_credits,
@@ -322,7 +320,8 @@ class PlanningToolsMixin:
         if reason:
             result.update(estimate_available=False, no_estimate_reason=reason[0], no_estimate_message=reason[1])
             return result
-        assert stats is not None
+        if stats is None:  # no_estimate reasons above cover this
+            raise RuntimeError("Class statistics are missing.")
         table = final_needed_table(
             points_so_far=totals["points_so_far"], open_weight=totals["open_weight"],
             weight_total=totals["weight_total"], class_mean=stats["class_mean"],
@@ -538,10 +537,8 @@ class PlanningToolsMixin:
         plan_type = "lisans" if plan_type is None else plan_type
         if mode == "programs":
             require_mode_params("degree_plan", "mode", mode, faculty_id=faculty_id)
-            assert faculty_id is not None
             return self.list_degree_programs(faculty_id, plan_type)
         require_mode_params("degree_plan", "mode", mode, faculty_id=faculty_id, program_code=program_code)
-        assert faculty_id is not None and program_code is not None
         return self.build_degree_plan(
             faculty_id,
             program_code,

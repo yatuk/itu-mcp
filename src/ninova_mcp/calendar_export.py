@@ -636,10 +636,8 @@ class CalendarExportToolsMixin:
         })
         if kind == "exam":
             require_mode_params("export_ics", "kind", kind, course_codes=course_codes)
-            assert course_codes is not None
             return self.export_exam_schedule_ics(course_codes)
         require_mode_params("export_ics", "kind", kind, crns=crns, department_codes=department_codes)
-        assert crns is not None and department_codes is not None
         return self.export_course_schedule_ics(
             crns,
             department_codes,

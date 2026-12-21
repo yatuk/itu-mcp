@@ -143,7 +143,6 @@ class PublicCatalogToolsMixin:
         })
         if mode == "graph":
             require_mode_params("course_prerequisites", "mode", mode, course_code=course_code)
-            assert course_code is not None
             return self.obs_get_course_prerequisites(
                 course_code,
                 direction="prerequisites" if direction is None else direction,
@@ -161,7 +160,6 @@ class PublicCatalogToolsMixin:
             except ValueError as exc:
                 raise ObsError("A full course code such as BLG 223E is required.") from exc
         require_mode_params("course_prerequisites", "mode", mode, brans_kodu=brans_kodu, ders_no=ders_no)
-        assert brans_kodu is not None and ders_no is not None
         return self.get_public_course_prerequisites(brans_kodu, ders_no)
 
     def obs_get_course_prerequisites(

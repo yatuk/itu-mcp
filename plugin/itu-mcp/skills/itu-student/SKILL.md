@@ -9,7 +9,7 @@ Choosing a tool:
 
 1. **What is due, what is new**: `get_upcoming_deadlines`, then `get_dashboard`. If the result says the snapshot is stale or could not be refreshed, say so; an empty list is not proof that nothing is due.
 2. **One course on Ninova** (announcements, assignments, files, attendance): resolve the course with `list_courses`, then call the specific `get_course_*` tool. A course code, CRN or name fragment all work.
-3. **Grades and averages**: `obs_calculate_gpa` gives one term's average. For any question about the cumulative average (GANO), including "what if I get BB in everything" or "what do I need for 2.50", use `obs_simulate_cumulative_gpa`. It counts retaken courses as replacing the old grade, which a plain credit calculation gets wrong.
+3. **Grades and averages**: `gpa(mode="term")` gives one term's average. For any question about the cumulative average (GANO), including "what if I get BB in everything" or "what do I need for 2.50", use `gpa(mode="simulate")`. It counts retaken courses as replacing the old grade, which a plain credit calculation gets wrong.
 4. **What is left to graduate, what to take next**: `obs_get_graduation_remaining` and `plan_remaining_courses`. Courses marked in progress are being taken now; do not recommend them again.
 5. **Can I take this course**: `explain_course_eligibility` with `use_obs_history=true`. Report `eligible_if_in_progress_passed` when prerequisites are in progress this term.
 6. **Sections, seats, conflicts**: `get_public_course_schedule`, `find_open_course_sections` (pass `program_code` so reserved quotas are counted correctly), `check_course_conflicts`.

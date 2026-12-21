@@ -421,7 +421,6 @@ class SeatWatchToolsMixin:
         })
         if action == "add":
             require_mode_params("seat_watch", "action", action, crns=crns)
-            assert crns is not None
             return self.watch_course_sections(crns, department_code=department_code, program_type=program_type)
         return self.unwatch_course_sections(crns=crns, stale_only=bool(stale_only), clear_all=bool(clear_all))
 

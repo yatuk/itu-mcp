@@ -263,8 +263,7 @@ def course_entry(
     )
     name = str(course.get("dersAdiTR") or course.get("dersAdiEN") or "").strip()
     code = course_code(course)
-    if physics_is_authoritative(course, physics):
-        assert physics is not None
+    if physics is not None and physics_is_authoritative(course, physics):
         source, risk = "physics_pool", physics["risk"]
         remaining = physics.get("can_still_miss")
     else:
