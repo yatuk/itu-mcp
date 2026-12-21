@@ -9,7 +9,7 @@ from __future__ import annotations
 import functools
 import re
 from datetime import date, datetime
-from typing import Any, Callable, TypeVar
+from typing import Any, Callable, Literal, TypeVar
 from urllib.parse import urlparse
 
 from .assignment_upload import (
@@ -40,7 +40,8 @@ from .course_resolver import (
     resolve_course,
 )
 from .local_files import LocalFileError, resolve_upload_file
-from .tool_params import publish_include_raw
+from .tool_modes import given_for_mode
+from .tool_params import publish_include_raw, publish_parameter_schema
 from .parsing import (
     extract_announcement_detail,
     extract_announcements_list,
@@ -114,6 +115,27 @@ def _empty_when_not_on_ninova(method: _Tool) -> _Tool:
             return not_on_ninova_result(exc)
 
     return wrapper  # type: ignore[return-value]
+
+
+CourseSection = Literal[
+    "announcements", "assignments", "attendance", "class_files", "lesson_files", "info",
+    "sections", "grades", "message_board", "remote_learning", "overview",
+]
+# section -> (old tool method, parameters it reads). The old method applies its own defaults.
+COURSE_SECTION_PARAMETERS: dict[str, tuple[str, tuple[str, ...]]] = {
+    "announcements": ("get_course_announcements", ("include_full_text", "limit", "compact")),
+    "assignments": ("get_course_assignments", ("limit", "include_details", "compact")),
+    "attendance": ("get_course_attendance", ()),
+    "class_files": ("get_course_class_files", ("recursive", "max_depth", "compact")),
+    "lesson_files": ("get_course_lesson_files", ("recursive", "max_depth", "compact")),
+    "info": ("get_course_info", ()),
+    "sections": ("get_course_sections", ()),
+    "grades": ("get_course_grades", ()),
+    "message_board": ("get_course_message_board", ("include_thread_details", "limit")),
+    "remote_learning": ("get_course_remote_learning", ()),
+    "overview": ("get_course_overview", ("refresh", "file_max_depth", "include_assignment_details", "compact")),
+}
+DashboardFeedKind = Literal["announcements", "assignments"]
 
 
 class NinovaCourseToolsMixin:
@@ -291,6 +313,28 @@ class NinovaCourseToolsMixin:
                 result["parse_warning"] = warning
         return result
 
+    def get_dashboard_feed(
+        self,
+        kind: DashboardFeedKind,
+        limit: int = 20,
+        include_full_text: bool | None = None,
+        include_details: bool | None = None,
+    ) -> dict[str, Any]:
+        """Read the dashboard's aggregated announcements or assignments page."""
+        if kind == "announcements":
+            given = given_for_mode(
+                "get_dashboard_feed", "kind", kind, ("include_full_text",),
+                {"include_full_text": include_full_text, "include_details": include_details},
+            )
+            return self.get_dashboard_announcements(limit=limit, **given)
+        if kind == "assignments":
+            given = given_for_mode(
+                "get_dashboard_feed", "kind", kind, ("include_details",),
+                {"include_full_text": include_full_text, "include_details": include_details},
+            )
+            return self.get_dashboard_assignments(limit=limit, **given)
+        raise ValueError(f"get_dashboard_feed: unknown kind '{kind}'; use announcements or assignments.")
+
     @_empty_when_not_on_ninova
     def get_course_info(self, course: str | int) -> dict[str, Any]:
         resolved = self._resolve_course(course)
@@ -410,6 +454,42 @@ class NinovaCourseToolsMixin:
         payload["course"] = resolved
         payload["scope"] = "lesson_files"
         return self._out(payload, compact=compact)
+
+    def get_course(
+        self,
+        course: str | int,
+        section: CourseSection,
+        include_full_text: bool | None = None,
+        limit: int | None = None,
+        compact: bool | None = None,
+        recursive: bool | None = None,
+        max_depth: int | None = None,
+        include_details: bool | None = None,
+        include_thread_details: bool | None = None,
+        refresh: bool | None = None,
+        file_max_depth: int | None = None,
+        include_assignment_details: bool | None = None,
+    ) -> dict[str, Any]:
+        """Read one section of a Ninova course; each section returns what its own page holds."""
+        if section not in COURSE_SECTION_PARAMETERS:
+            raise ValueError(
+                f"get_course: unknown section '{section}'; use one of "
+                + ", ".join(COURSE_SECTION_PARAMETERS) + "."
+            )
+        method_name, allowed = COURSE_SECTION_PARAMETERS[section]
+        given = given_for_mode("get_course", "section", section, allowed, {
+            "include_full_text": include_full_text,
+            "limit": limit,
+            "compact": compact,
+            "recursive": recursive,
+            "max_depth": max_depth,
+            "include_details": include_details,
+            "include_thread_details": include_thread_details,
+            "refresh": refresh,
+            "file_max_depth": file_max_depth,
+            "include_assignment_details": include_assignment_details,
+        })
+        return getattr(self, method_name)(course, **given)
 
     def get_assignment_upload_slots(
         self,
@@ -897,3 +977,5 @@ class NinovaCourseToolsMixin:
 
 
 publish_include_raw(NinovaCourseToolsMixin, "get_dashboard")
+publish_parameter_schema(NinovaCourseToolsMixin.get_course, section=CourseSection)
+publish_parameter_schema(NinovaCourseToolsMixin.get_dashboard_feed, kind=DashboardFeedKind)

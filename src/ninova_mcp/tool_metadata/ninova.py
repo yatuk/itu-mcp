@@ -49,310 +49,83 @@ NINOVA_TOOLS: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "get_course_announcements",
-        "title": "Get Course Announcements",
-        "description": "Return announcements for a specific Ninova course.",
+        "name": "get_course",
+        "title": "Get Course Section",
+        "description": (
+            "Read one section of a Ninova course. section: announcements, assignments (detail pages "
+            "unless include_details=false), attendance, class_files ('SÄ±nÄ±f DosyalarÄ±'), lesson_files "
+            "('Ders DosyalarÄ±'), info ('SÄ±nÄ±f Bilgileri'), sections (course routes), grades, message_board, "
+            "remote_learning, overview (all of them; from the stored snapshot unless refresh=true, "
+            "stale=true means older than the limit). grades and attendance are the LMS copies: "
+            "for official ones use obs_get_course_grades or obs_get_attendance instead. In attendance only "
+            "total_absent_marks are absences; never report unmarked or future marks as absences, and say the "
+            "count is uncertain when absence_counts_reliable is false. A parameter another section uses is refused."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "course": {
                     "type": ["string", "integer"],
                     "description": (
-                        "Course code, CRN, title, course path, or full course URL. A code with or without "
-                        "its letter suffix (ING 201 / ING 201A) and loose names (fizik 2) are accepted when "
-                        "exactly one course fits; the result's course.matched_by says when the match was not exact."
+                        "Course code, CRN, title, course path or URL; loose names (fizik 2) work when one "
+                        "course fits, and course.matched_by says when the match was not exact."
                     ),
                 },
-                "include_full_text": {
-                    "type": "boolean",
-                    "default": False,
-                    "description": "Fetch each announcement detail page and include full body text.",
+                "section": {
+                    "type": "string",
+                    "enum": [
+                        "announcements", "assignments", "attendance", "class_files", "lesson_files", "info",
+                        "sections", "grades", "message_board", "remote_learning", "overview",
+                    ],
                 },
+                "include_full_text": {"type": "boolean", "description": "announcements: fetch each full text."},
                 "limit": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 200,
-                    "default": 50,
+                    "type": "integer", "minimum": 1, "maximum": 200,
+                    "description": "announcements, message_board (50) or assignments (100).",
                 },
                 "compact": {
                     "type": "boolean",
-                    "default": False,
-                    "description": "Shrink large fields for smaller LLM context.",
+                    "description": "announcements, assignments, files, overview: shrink large fields.",
                 },
-            },
-            "required": ["course"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "get_course_class_files",
-        "title": "Get Course Class Files",
-        "description": "List files and folders under the Ninova 'Sınıf Dosyaları' section for a course.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "course": {
-                    "type": ["string", "integer"],
-                    "description": (
-                        "Course code, CRN, title, course path, or full course URL. A code with or without "
-                        "its letter suffix (ING 201 / ING 201A) and loose names (fizik 2) are accepted when "
-                        "exactly one course fits; the result's course.matched_by says when the match was not exact."
-                    ),
+                "recursive": {"type": "boolean", "description": "class_files, lesson_files (true)."},
+                "max_depth": {
+                    "type": "integer", "minimum": 0, "maximum": 8,
+                    "description": "class_files, lesson_files (3).",
                 },
-                "recursive": {"type": "boolean", "default": True},
-                "max_depth": {"type": "integer", "minimum": 0, "maximum": 8, "default": 3},
-                "compact": {
-                    "type": "boolean",
-                    "default": False,
-                    "description": "Shrink large fields for smaller LLM context.",
-                },
-            },
-            "required": ["course"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "get_course_lesson_files",
-        "title": "Get Course Lesson Files",
-        "description": "List files and folders under the Ninova 'Ders Dosyaları' section for a course.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "course": {
-                    "type": ["string", "integer"],
-                    "description": (
-                        "Course code, CRN, title, course path, or full course URL. A code with or without "
-                        "its letter suffix (ING 201 / ING 201A) and loose names (fizik 2) are accepted when "
-                        "exactly one course fits; the result's course.matched_by says when the match was not exact."
-                    ),
-                },
-                "recursive": {"type": "boolean", "default": True},
-                "max_depth": {"type": "integer", "minimum": 0, "maximum": 8, "default": 3},
-                "compact": {
-                    "type": "boolean",
-                    "default": False,
-                    "description": "Shrink large fields for smaller LLM context.",
-                },
-            },
-            "required": ["course"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "get_course_assignments",
-        "title": "Get Course Assignments",
-        "description": (
-            "Return a course's assignment list. By default also fetches each "
-            "assignment detail/upload page; set include_details=false for a faster list-only read."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "course": {
-                    "type": ["string", "integer"],
-                    "description": (
-                        "Course code, CRN, title, course path, or full course URL. A code with or without "
-                        "its letter suffix (ING 201 / ING 201A) and loose names (fizik 2) are accepted when "
-                        "exactly one course fits; the result's course.matched_by says when the match was not exact."
-                    ),
-                },
-                "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 100},
                 "include_details": {
-                    "type": "boolean",
-                    "default": True,
-                    "description": (
-                        "When true, fetch each assignment detail and upload status page "
-                        "(more accurate, more HTTP requests)."
-                    ),
-                },
-                "compact": {
-                    "type": "boolean",
-                    "default": False,
-                    "description": "Shrink large fields for smaller LLM context.",
-                },
-            },
-            "required": ["course"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "get_course_info",
-        "title": "Get Course Info",
-        "description": "Return structured information from a course's 'Sınıf Bilgileri' page.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "course": {
-                    "type": ["string", "integer"],
-                    "description": (
-                        "Course code, CRN, title, course path, or full course URL. A code with or without "
-                        "its letter suffix (ING 201 / ING 201A) and loose names (fizik 2) are accepted when "
-                        "exactly one course fits; the result's course.matched_by says when the match was not exact."
-                    ),
-                }
-            },
-            "required": ["course"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "get_course_sections",
-        "title": "Get Course Sections",
-        "description": "List the direct course routes exposed on the Ninova course home page.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "course": {
-                    "type": ["string", "integer"],
-                    "description": (
-                        "Course code, CRN, title, course path, or full course URL. A code with or without "
-                        "its letter suffix (ING 201 / ING 201A) and loose names (fizik 2) are accepted when "
-                        "exactly one course fits; the result's course.matched_by says when the match was not exact."
-                    ),
-                }
-            },
-            "required": ["course"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "get_course_grades",
-        "title": "Get Course Grades",
-        "description": (
-            "Read the Ninova 'Notlar' page for a course — grades as the instructor entered "
-            "them in the LMS, not the official transcript record. For the official letter/"
-            "midterm grade, use obs_get_course_grades instead."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "course": {
-                    "type": ["string", "integer"],
-                    "description": (
-                        "Course code, CRN, title, course path, or full course URL. A code with or without "
-                        "its letter suffix (ING 201 / ING 201A) and loose names (fizik 2) are accepted when "
-                        "exactly one course fits; the result's course.matched_by says when the match was not exact."
-                    ),
-                }
-            },
-            "required": ["course"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "get_course_message_board",
-        "title": "Get Course Message Board",
-        "description": "Read the Ninova 'Mesaj Panosu' page for a course.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "course": {
-                    "type": ["string", "integer"],
-                    "description": (
-                        "Course code, CRN, title, course path, or full course URL. A code with or without "
-                        "its letter suffix (ING 201 / ING 201A) and loose names (fizik 2) are accepted when "
-                        "exactly one course fits; the result's course.matched_by says when the match was not exact."
-                    ),
+                    "type": "boolean", "description": "assignments: fetch detail and upload pages (true).",
                 },
                 "include_thread_details": {
-                    "type": "boolean",
-                    "default": False,
-                    "description": "Fetch each topic page and include parsed posts.",
+                    "type": "boolean", "description": "message_board: fetch each topic's posts.",
                 },
-                "limit": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 200,
-                    "default": 50,
+                "refresh": {"type": "boolean", "description": "overview: live data instead of the stored snapshot."},
+                "file_max_depth": {"type": "integer", "minimum": 0, "maximum": 8, "description": "overview (3)."},
+                "include_assignment_details": {
+                    "type": "boolean", "description": "overview: fetch assignment detail pages.",
                 },
             },
-            "required": ["course"],
+            "required": ["course", "section"],
             "additionalProperties": False,
         },
     },
     {
-        "name": "get_course_attendance",
-        "title": "Get Course Attendance",
+        "name": "get_dashboard_feed",
+        "title": "Get Dashboard Feed",
         "description": (
-            "Read the Ninova 'Yoklama' page for a course — attendance as the instructor "
-            "recorded it in the LMS, not the official OBS record. The grid shows 0 both for an "
-            "absence and for a session not entered yet, so only zeros in weeks that also hold a "
-            "recorded 1 are counted as absences (total_absent_marks); the rest are "
-            "total_unmarked_or_absent_marks, and weeks after today are total_future_marks. Never "
-            "report unmarked or future marks as absences; when absence_counts_reliable is false, "
-            "say the count is uncertain. For official attendance "
-            "with an absence-risk summary, use obs_get_attendance instead."
+            "Read the Ninova dashboard's aggregated page across all courses. kind: announcements "
+            "(include_full_text fetches each body) or assignments (detail pages unless include_details=false)."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "course": {
-                    "type": ["string", "integer"],
-                    "description": (
-                        "Course code, CRN, title, course path, or full course URL. A code with or without "
-                        "its letter suffix (ING 201 / ING 201A) and loose names (fizik 2) are accepted when "
-                        "exactly one course fits; the result's course.matched_by says when the match was not exact."
-                    ),
-                }
-            },
-            "required": ["course"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "get_course_remote_learning",
-        "title": "Get Course Remote Learning",
-        "description": "Read the Ninova 'Uzaktan Eğitim' page for a course.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "course": {
-                    "type": ["string", "integer"],
-                    "description": (
-                        "Course code, CRN, title, course path, or full course URL. A code with or without "
-                        "its letter suffix (ING 201 / ING 201A) and loose names (fizik 2) are accepted when "
-                        "exactly one course fits; the result's course.matched_by says when the match was not exact."
-                    ),
-                }
-            },
-            "required": ["course"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "get_dashboard_announcements",
-        "title": "Get Dashboard Announcements",
-        "description": "Return the announcements listed under the Ninova dashboard's aggregated announcements page.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "include_full_text": {
-                    "type": "boolean",
-                    "default": False,
-                    "description": "Fetch full text for each announcement detail page.",
-                },
+                "kind": {"type": "string", "enum": ["announcements", "assignments"]},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 20},
-            },
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "get_dashboard_assignments",
-        "title": "Get Dashboard Assignments",
-        "description": (
-            "Return the assignments listed under the Ninova dashboard's aggregated "
-            "assignments page. Set include_details=false for a faster list-only read."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "limit": {"type": "integer", "minimum": 1, "maximum": 200, "default": 20},
+                "include_full_text": {"type": "boolean", "description": "announcements: fetch each full text."},
                 "include_details": {
-                    "type": "boolean",
-                    "default": True,
-                    "description": "Fetch each assignment detail/upload page when true.",
+                    "type": "boolean", "description": "assignments: fetch detail and upload pages (true).",
                 },
             },
+            "required": ["kind"],
             "additionalProperties": False,
         },
     },

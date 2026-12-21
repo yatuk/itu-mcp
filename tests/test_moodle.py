@@ -277,7 +277,8 @@ class MoodleToolWiringTests(unittest.TestCase):
     def test_tools_are_registered_and_read_resource_stays_local(self) -> None:
         from ninova_mcp.server import LOCAL_TOOL_NAMES, REMOTE_EXCLUDED_TOOLS
 
-        for name in ("moodle_list_courses", "moodle_get_course", "moodle_get_announcements",
+        # moodle_get_course(section="announcements") serves the old moodle_get_announcements.
+        for name in ("moodle_list_courses", "moodle_get_course",
                      "moodle_get_upcoming_events", "moodle_read_resource",
                      "pool_list_documents", "pool_read_document"):
             self.assertIn(name, LOCAL_TOOL_NAMES)

@@ -168,7 +168,8 @@ class AppToolTests(unittest.TestCase):
 
     def test_decorated_tools_keep_their_published_parameters(self) -> None:
         server = FastMCP("resolver-schema")
-        register_tools(server, NinovaMcpApp.__new__(NinovaMcpApp), ["get_course_class_files"])
+        # get_course carries the class_files parameters of the old get_course_class_files.
+        register_tools(server, NinovaMcpApp.__new__(NinovaMcpApp), ["get_course"])
         tool = asyncio.run(server.list_tools())[0]
         self.assertLessEqual({"course", "recursive", "max_depth", "compact"}, set(tool.inputSchema["properties"]))
 

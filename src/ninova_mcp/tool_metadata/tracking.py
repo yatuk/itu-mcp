@@ -54,51 +54,6 @@ TRACKING_TOOLS: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "get_course_overview",
-        "title": "Get Course Overview",
-        "description": (
-            "Return a combined view of a course's sections, announcements, assignments, files, grades, "
-            "message board, attendance, and remote learning routes. Without refresh=true a course that "
-            "was synced before is answered from the stored snapshot (source: tracked_state). "
-            "The result carries snapshot_age_hours and stale: stale=true means the stored data is older than the limit (12 hours by default, NINOVA_TRACKING_MAX_AGE_SECONDS) and must not be presented as the current state. Call again with refresh=true for live data."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "course": {
-                    "type": ["string", "integer"],
-                    "description": "Course code, title, course path, or full course URL.",
-                },
-                "refresh": {
-                    "type": "boolean",
-                    "default": False,
-                    "description": "Fetch live data instead of using the stored tracking state when available.",
-                },
-                "file_max_depth": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 8,
-                    "default": 3,
-                },
-                "include_assignment_details": {
-                    "type": "boolean",
-                    "default": False,
-                    "description": (
-                        "When true (and refresh is needed), fetch each assignment detail page. "
-                        "Default false for a faster overview."
-                    ),
-                },
-                "compact": {
-                    "type": "boolean",
-                    "default": False,
-                    "description": "Shrink large fields for smaller LLM context.",
-                },
-            },
-            "required": ["course"],
-            "additionalProperties": False,
-        },
-    },
-    {
         "name": "sync_all_courses",
         "title": "Sync All Courses",
         "description": (

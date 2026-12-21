@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from .client import NinovaAuthError, NinovaClient
 from .credentials import credentials_available
 from .obs_client import ObsClient, ObsError
+from .tool_params import publish_parameter_schema
+
+AuthService = Literal["ninova", "obs"]
 
 
 class SessionToolsMixin:
@@ -17,7 +20,15 @@ class SessionToolsMixin:
     obs: ObsClient
     state_dir: Path
 
-    def auth_status(self) -> dict[str, Any]:
+    def auth_status(self, service: AuthService = "ninova") -> dict[str, Any]:
+        """Login status of Ninova (with the OBS token summary) or of the OBS token alone."""
+        if service == "ninova":
+            return self._ninova_auth_status()
+        if service == "obs":
+            return self.obs_auth_status()
+        raise ValueError(f"auth_status: unknown service '{service}'; use ninova or obs.")
+
+    def _ninova_auth_status(self) -> dict[str, Any]:
         credentials_present = credentials_available()
         status: dict[str, Any] = {
             "credentials_present": credentials_present,
@@ -68,3 +79,6 @@ class SessionToolsMixin:
             return {"ok": True, **ready}
         except (NinovaAuthError, ObsError) as exc:
             return {"ok": False, "error": str(exc)}
+
+
+publish_parameter_schema(SessionToolsMixin.auth_status, service=AuthService)

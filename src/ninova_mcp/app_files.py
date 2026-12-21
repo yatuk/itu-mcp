@@ -7,11 +7,13 @@ import os
 import re
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 from .client import NinovaClient, NinovaError
 from .private_io import write_private_text
+from .tool_modes import given_for_mode
+from .tool_params import publish_parameter_schema
 from .local_files import (
     LocalFileError,
     create_new_file,
@@ -38,6 +40,8 @@ from .text_extract import (
     extract_text_from_path,
     guess_extension,
 )
+
+SnapshotMode = Literal["save", "diff"]
 
 
 class PageFileToolsMixin:
@@ -364,6 +368,21 @@ class PageFileToolsMixin:
             extracted["path"] = saved_path
         return extracted
 
+    def page_snapshot(
+        self,
+        url: str,
+        mode: SnapshotMode,
+        label: str | None = None,
+        snapshot_path: str | None = None,
+    ) -> dict[str, Any]:
+        """Save a snapshot of a Ninova page, or compare the page with a saved one."""
+        if mode == "save":
+            given_for_mode("page_snapshot", "mode", mode, (), {"snapshot_path": snapshot_path})
+            return self.snapshot_page(url, label=label)
+        if mode == "diff":
+            return self.diff_snapshot(url, snapshot_path=snapshot_path, label=label)
+        raise ValueError(f"page_snapshot: unknown mode '{mode}'; use save or diff.")
+
     def snapshot_page(self, url: str, label: str | None = None) -> dict[str, Any]:
         html, response = self.client.get_html(url)
         page_data = parse_html_page(response.url, html, base_url=self.client.base_url)
@@ -475,3 +494,6 @@ class PageFileToolsMixin:
         parsed = urlparse(response.url)
         basename = Path(parsed.path).name
         return sanitize_filename(basename or "download")
+
+
+publish_parameter_schema(PageFileToolsMixin.page_snapshot, mode=SnapshotMode)

@@ -35,12 +35,10 @@ LOCAL_TOOL_NAMES: list[str] = [tool["name"] for tool in TOOLS]
 MAIL_TOOL_NAMES = {
     "mail_status",
     "mail_list_inbox",
-    "mail_list_sent",
-    "mail_get_message",
+    "mail_list",
+    "mail_read",
     "mail_get_attachment",
-    "mail_list_folders",
     "mail_search",
-    "mail_get_thread",
     "mail_save_draft",
     "mail_send",
     "mail_update",
@@ -91,8 +89,7 @@ KOVAN_DESTRUCTIVE_TOOL_NAMES = {"kovan_upload", "kovan_delete", "kovan_create_sh
 CALDAV_WRITE_TOOL_NAMES = {"calendar_caldav_sync", "calendar_caldav_remove_all"}
 REMOTE_EXCLUDED_TOOLS = {
     "download_resource",
-    "snapshot_page",
-    "diff_snapshot",
+    "page_snapshot",
     "submit_assignment",
     "get_assignment_upload_slots",
     "read_resource_text",
@@ -144,7 +141,7 @@ STATEFUL_TOOL_NAMES = {
     "get_upcoming_deadlines",
     "get_week_overview",
     "download_resource",
-    "snapshot_page",
+    "page_snapshot",
     "obs_download_transcript",
     "obs_download_microcredential",
     "submit_assignment",

@@ -4,10 +4,15 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from . import mail_search, mail_signature, mail_write
 from .mail_client import ItuMailClient
+from .tool_modes import given_for_mode
+from .tool_params import publish_parameter_schema
+
+MailListKind = Literal["sent", "folders"]
+MailReadMode = Literal["message", "thread"]
 
 
 class MailToolsMixin:
@@ -47,6 +52,41 @@ class MailToolsMixin:
             limit=limit,
             sort=sort,
         )
+
+    def mail_list(
+        self, kind: MailListKind, since_days: int | None = None, limit: int | None = None,
+    ) -> dict[str, Any]:
+        """List sent-message headers or the mail folders."""
+        if kind == "sent":
+            given = given_for_mode("mail_list", "kind", kind, ("since_days", "limit"), {
+                "since_days": since_days, "limit": limit,
+            })
+            return self.mail_list_sent(**given)
+        if kind == "folders":
+            given_for_mode("mail_list", "kind", kind, (), {"since_days": since_days, "limit": limit})
+            return self.mail_list_folders()
+        raise ValueError(f"mail_list: unknown kind '{kind}'; use sent or folders.")
+
+    def mail_read(
+        self,
+        uid: str,
+        mode: MailReadMode = "message",
+        mailbox: str = "INBOX",
+        max_chars: int | None = None,
+        max_messages: int | None = None,
+    ) -> dict[str, Any]:
+        """Read one message, or the whole conversation it belongs to."""
+        if mode == "message":
+            given = given_for_mode("mail_read", "mode", mode, ("max_chars",), {
+                "max_chars": max_chars, "max_messages": max_messages,
+            })
+            return self.mail_get_message(uid, mailbox=mailbox, **given)
+        if mode == "thread":
+            given = given_for_mode("mail_read", "mode", mode, ("max_chars", "max_messages"), {
+                "max_chars": max_chars, "max_messages": max_messages,
+            })
+            return self.mail_get_thread(uid, mailbox=mailbox, **given)
+        raise ValueError(f"mail_read: unknown mode '{mode}'; use message or thread.")
 
     def mail_list_sent(self, since_days: int = 14, limit: int = 20) -> dict[str, Any]:
         """List saved sent-message headers without changing message flags."""
@@ -185,3 +225,7 @@ class MailToolsMixin:
         return mail_write.update_messages(
             self.mail, uids, action=action, mailbox=mailbox, target_folder=target_folder, confirm=confirm is True,
         )
+
+
+publish_parameter_schema(MailToolsMixin.mail_list, kind=MailListKind)
+publish_parameter_schema(MailToolsMixin.mail_read, mode=MailReadMode)
