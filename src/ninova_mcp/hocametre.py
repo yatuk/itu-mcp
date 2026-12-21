@@ -212,12 +212,12 @@ class HocametreClient:
             "query": query,
             "total_count": payload.get("totalItems"),
             "instructors": [self._summary(item) for item in items if isinstance(item, dict)],
-            "note": "Pass a slug to hocametre_get_instructor, or names to hocametre_lookup_instructors.",
+            "note": "Pass a slug to hocametre_instructors(mode='profile'), or names to hocametre_instructors(mode='lookup').",
         }
 
     def ratings(self, slug: str) -> dict[str, Any]:
         if not _SLUG_RE.match(str(slug or "")):
-            raise HocametreError("slug must be a hocametre profile slug from hocametre_search_instructors.")
+            raise HocametreError("slug must be a hocametre profile slug from hocametre_instructors(mode='search').")
         payload = self._get(f"/instructors/ratings/by-slug/{slug}", {"relations": RATING_RELATIONS})
         if not isinstance(payload, dict) or not isinstance(payload.get("ratings"), list):
             raise HocametreError(f"No ratings for the hocametre profile '{slug}'.")

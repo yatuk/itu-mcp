@@ -36,16 +36,6 @@ OBS_WRITE_TOOLS: list[dict[str, Any]] = [
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
-        "name": "obs_get_registration_draft_crns",
-        "title": "OBS Registration Draft CRN List",
-        "description": (
-            "Read OBS's own list of CRNs saved in the registration draft for the active registration term "
-            "(KayitliTaslakCRNListesi), as OBS returns it. obs_get_registration_draft gives the same CRNs "
-            "with names, verdicts and meeting times."
-        ),
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
-    },
-    {
         "name": "obs_delete_registration_draft",
         "title": "OBS Delete Registration Draft",
         "description": (
@@ -75,15 +65,9 @@ OBS_WRITE_TOOLS: list[dict[str, Any]] = [
         }, "additionalProperties": False},
     },
     {
-        "name": "obs_get_contact_types",
-        "title": "OBS Contact Types",
-        "description": "Read the contact information types OBS offers (iletisimTipiList: id, group and type keys and names). obs_save_contact takes one of these ids.",
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
-    },
-    {
         "name": "obs_get_ceremony_guest_ticket",
         "title": "OBS Ceremony Guest Ticket",
-        "description": "Read one ceremony guest's ticket (with its QR image) by guest_id from obs_get_graduation_ceremony with include_guests=true.",
+        "description": "Read one ceremony guest's ticket (with its QR image) by guest_id from obs_get(kind='graduation_ceremony') with include_guests=true.",
         "inputSchema": {"type": "object", "properties": {
             "guest_id": {"type": "integer", "minimum": 1},
         }, "required": ["guest_id"], "additionalProperties": False},
@@ -105,7 +89,7 @@ OBS_WRITE_TOOLS: list[dict[str, Any]] = [
         "title": "OBS Add Ceremony Guest",
         "description": (
             "Register a graduation ceremony guest in OBS with first and last name and a stand (place_id from "
-            "obs_get_graduation_ceremony place_options). The names go only to OBS and are not logged. Only while OBS "
+            "obs_get(kind='graduation_ceremony') place_options). The names go only to OBS and are not logged. Only while OBS "
             "accepts applications. On by default; the operator switches it off with NINOVA_OBS_CEREMONY_WRITES=0." + _TWO_STEP
         ),
         "inputSchema": {"type": "object", "properties": {
@@ -119,7 +103,7 @@ OBS_WRITE_TOOLS: list[dict[str, Any]] = [
         "name": "obs_delete_ceremony_guest",
         "title": "OBS Delete Ceremony Guest",
         "description": (
-            "Remove a graduation ceremony guest (guest_id from obs_get_graduation_ceremony with include_guests=true) in OBS. Only while "
+            "Remove a graduation ceremony guest (guest_id from obs_get(kind='graduation_ceremony') with include_guests=true) in OBS. Only while "
             "OBS accepts applications. On by default; the operator switches it off with NINOVA_OBS_CEREMONY_WRITES=0." + _TWO_STEP
         ),
         "inputSchema": {"type": "object", "properties": {
@@ -131,7 +115,7 @@ OBS_WRITE_TOOLS: list[dict[str, Any]] = [
         "title": "OBS Save Contact Information",
         "description": (
             "Add a contact entry (phone, e-mail, address, web) to the OBS profile, or change one when "
-            "contact_id is given (from obs_get_contacts). contact_type_id comes from obs_get_contact_types. "
+            "contact_id is given (from obs_get(kind='contacts')). contact_type_id comes from obs_get(kind='contact_types'). "
             "Phone numbers must be digits only; e-mail and web addresses are checked like on the OBS page. "
             "The value goes only to OBS and is not logged. On by default; the operator switches it off with "
             "NINOVA_OBS_PROFILE_WRITES=0." + _TWO_STEP
@@ -148,7 +132,7 @@ OBS_WRITE_TOOLS: list[dict[str, Any]] = [
         "name": "obs_delete_contact",
         "title": "OBS Delete Contact Information",
         "description": (
-            "Delete one contact entry (contact_id from obs_get_contacts) from the OBS profile. On by default; "
+            "Delete one contact entry (contact_id from obs_get(kind='contacts')) from the OBS profile. On by default; "
             "the operator switches it off with NINOVA_OBS_PROFILE_WRITES=0." + _TWO_STEP
         ),
         "inputSchema": {"type": "object", "properties": {

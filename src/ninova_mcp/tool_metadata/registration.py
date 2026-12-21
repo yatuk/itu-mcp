@@ -6,6 +6,13 @@ from typing import Any
 
 from .common import include_raw_property
 
+DRAFT_VIEW_PROPERTY: dict[str, Any] = {
+    "type": "string",
+    "enum": ["full", "crns"],
+    "default": "full",
+    "description": "full: CRNs with names, verdicts and meeting times. crns: OBS's own saved CRN list only.",
+}
+
 REGISTRATION_TOOLS: list[dict[str, Any]] = [
     {
         "name": "obs_get_registration_status",
@@ -40,9 +47,14 @@ REGISTRATION_TOOLS: list[dict[str, Any]] = [
             "verdicts, restriction reasons, last check time and available draft meeting times. "
             "Each meeting gives room (the door label) and room_type (e.g. Amfi, Derslik). "
             "Reads the active registration term. Does not save or recheck the draft. "
-            "Saved eligibility is a snapshot; use obs_validate_registration_plan for a fresh check."
+            "Saved eligibility is a snapshot; use obs_validate_registration_plan for a fresh check. "
+            "View crns returns only OBS's own saved CRN list (KayitliTaslakCRNListesi), as OBS sends it."
         ),
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "inputSchema": {
+            "type": "object",
+            "properties": {"view": DRAFT_VIEW_PROPERTY},
+            "additionalProperties": False,
+        },
     },
     {
         "name": "obs_save_registration_draft",

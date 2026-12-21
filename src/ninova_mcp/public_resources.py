@@ -159,7 +159,7 @@ def degree_plan(app: Any, program_code: str) -> dict[str, Any]:
         return _provenance(payload, DEGREE_PLAN_TEMPLATE.format(program_code=code), source)
     message = (
         f"Program kodu OBS lisans ders planlarında bulunamadı: {code}. Geçerli kodlar için "
-        "list_degree_faculties ve list_degree_programs araçlarını kullanın."
+        "degree_plan(mode='faculties') ve degree_plan(mode='programs') araçlarını kullanın."
     )
     if unread:
         message += f" {len(unread)} fakültenin program listesi okunamadı; sonuç eksik olabilir."

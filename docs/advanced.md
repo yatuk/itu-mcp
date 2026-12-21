@@ -112,7 +112,7 @@ only the groups you need. Each tool belongs to exactly one group:
 
 | Toolset | Tools | What it covers |
 |---|---|---|
-| `core` | 7 | Always on: `auth_status`, `refresh_session`, `obs_auth_status`, `get_digest`, `get_week_overview`, `list_toolsets`, `enable_toolset` |
+| `core` | 6 | Always on: `auth_status`, `refresh_session`, `get_digest`, `get_week_overview`, `list_toolsets`, `enable_toolset` |
 | `ninova` | 20 | Ninova courses: dashboard, announcements, files, assignments, grades, upload, change tracking and deadlines |
 | `files` | 6 | Read, crawl and download Ninova pages and files, text extraction, snapshots |
 | `obs` | 14 | OBS student record: profile, grades, schedule, attendance, transcript |
@@ -345,28 +345,28 @@ own routes such as `/Sinif/<id>.<id>/Notlar`, `/MesajPanosu`, `/Yoklama`, and
 - `auth_status` — check whether credentials exist and a fresh Ninova session can be created.
 - `mail_status` — verify the read-only IMAPS connection and return inbox counts.
 - `mail_list_inbox` — list bounded message headers and UIDs without changing unread state.
-- `mail_list_sent` — list saved sent-message headers and UIDs from the server's sent folder.
-- `mail_get_message` — read one bounded text body and attachment metadata with `BODY.PEEK`.
+- `mail_list(kind="sent")` — list saved sent-message headers and UIDs from the server's sent folder.
+- `mail_read(mode="message")` — read one bounded text body and attachment metadata with `BODY.PEEK`.
 - `mail_get_attachment` — inspect one size-limited PDF, JPEG, or PNG attachment in memory.
 - `refresh_session` — force a new login with the configured credentials.
 - `get_dashboard` — read `/Kampus1` and summarize sections, recent items, and courses.
 - `list_courses` — return the discovered courses from the dashboard (TTL-cached; `refresh` bypasses cache).
-- `get_course_announcements` — announcements for a course (code, title, path, or URL).
-- `get_course_class_files` — structured entries from `Sınıf Dosyaları`, optionally recursive.
-- `get_course_lesson_files` — structured entries from `Ders Dosyaları`, optionally recursive.
-- `get_course_assignments` — assignments; `include_details` (default true) fetches each detail/upload page.
-- `get_course_info` — structured data from `Sınıf Bilgileri`.
-- `get_course_sections` — the course routes exposed on the course home page.
-- `get_course_grades` — structured data from `Notlar`.
-- `get_course_message_board` — topics from `Mesaj Panosu`, optionally with thread details.
-- `get_course_attendance` — structured data from `Yoklama`. The grid prints 0 both for an absence
+- `get_course(section="announcements")` — announcements for a course (code, title, path, or URL).
+- `get_course(section="class_files")` — structured entries from `Sınıf Dosyaları`, optionally recursive.
+- `get_course(section="lesson_files")` — structured entries from `Ders Dosyaları`, optionally recursive.
+- `get_course(section="assignments")` — assignments; `include_details` (default true) fetches each detail/upload page.
+- `get_course(section="info")` — structured data from `Sınıf Bilgileri`.
+- `get_course(section="sections")` — the course routes exposed on the course home page.
+- `get_course(section="grades")` — structured data from `Notlar`.
+- `get_course(section="message_board")` — topics from `Mesaj Panosu`, optionally with thread details.
+- `get_course(section="attendance")` — structured data from `Yoklama`. The grid prints 0 both for an absence
   and for a session nobody has entered, so each week carries `not_entered`: true for a week that
   has not started, for the run of weeks without any 1 at the end of the grid, and for a week the
   page itself labels as not entered. Such weeks are never absences.
-- `get_course_remote_learning` — structured data from `Uzaktan Eğitim`.
-- `get_course_overview` — combined live or tracked overview of a course (`include_assignment_details` default false).
-- `get_dashboard_announcements` — announcements from `/Kampus?1/Duyurular`.
-- `get_dashboard_assignments` — assignments from `/Kampus?1/Odevler` (`include_details` default true).
+- `get_course(section="remote_learning")` — structured data from `Uzaktan Eğitim`.
+- `get_course(section="overview")` — combined live or tracked overview of a course (`include_assignment_details` default false).
+- `get_dashboard_feed(kind="announcements")` — announcements from `/Kampus?1/Duyurular`.
+- `get_dashboard_feed(kind="assignments")` — assignments from `/Kampus?1/Odevler` (`include_details` default true).
 - `sync_all_courses` — snapshot every visible course and detect changes (`include_assignment_details` default false for speed).
 - `get_updates`: recently detected changes from the local tracking state. `summary=true`
   returns `change_summary` (a headline and short Turkish lines grouped by course) instead of
@@ -401,8 +401,8 @@ own routes such as `/Sinif/<id>.<id>/Notlar`, `/MesajPanosu`, `/Yoklama`, and
   downloads directory) for the LLM.
 - `get_assignment_upload_slots` — list file slots / fill status on an assignment upload page.
 - `submit_assignment` — upload a **local** file to one slot (requires `confirm=true`; dry-run otherwise).
-- `snapshot_page` — save a structured snapshot of a page for later tracking.
-- `diff_snapshot` — compare the current page against a stored snapshot.
+- `page_snapshot(mode="save")` — save a structured snapshot of a page for later tracking.
+- `page_snapshot(mode="diff")` — compare the current page against a stored snapshot.
 
 Many list/overview tools accept `compact=true` to shrink long fields (or set `NINOVA_COMPACT_DEFAULT=1`).
 
@@ -455,10 +455,10 @@ SQLite file, `<NINOVA_STATE_DIR>/search.sqlite3`. It never contacts Ninova and n
 ### Local files and URLs
 
 - URL and path arguments (`read_page`, `download_resource`, `read_resource_text`,
-  `snapshot_page`, `diff_snapshot`, `crawl_course`, the assignment tools) accept
+  `page_snapshot(mode="save")`, `page_snapshot(mode="diff")`, `crawl_course`, the assignment tools) accept
   `https://ninova.itu.edu.tr/...` or a Ninova path. Other İTÜ hosts are refused; use the
   dedicated OBS, portal and help desk tools for those.
-- `download_resource(output_dir=...)` and `obs_download_transcript(output_dir=...)` take
+- `download_resource(output_dir=...)` and `obs_download(kind="transcript", output_dir=...)` take
   a directory inside `<NINOVA_STATE_DIR>/downloads` (a relative name is a subdirectory
   of it). To save elsewhere, list the directory in `NINOVA_EXTRA_DOWNLOAD_DIRS`.
 - `read_resource_text(path=...)` takes a path inside the downloads directory, or a bare
@@ -469,8 +469,8 @@ SQLite file, `<NINOVA_STATE_DIR>/search.sqlite3`. It never contacts Ninova and n
 - A downloaded file whose type runs code when opened gets `.download` appended to its
   name, and the result says so (`filename_neutralised`). Downloads above
   `NINOVA_MAX_DOWNLOAD_MB` (default 200) are refused.
-- `include_sensitive=true` on `obs_get_profile`, `obs_get_contacts` and
-  `get_help_ticket` returns unredacted data only when `NINOVA_ALLOW_SENSITIVE_OUTPUT=1`
+- `include_sensitive=true` on `obs_get(kind="profile")`, `obs_get(kind="contacts")` and
+  `portal_get(kind="help_ticket")` returns unredacted data only when `NINOVA_ALLOW_SENSITIVE_OUTPUT=1`
   is set. Without it the result stays redacted and carries
   `sensitive_output: "disabled_by_operator"`.
 - If login starts failing with "URL is not allowed" for an `itu.edu.tr` host, İTÜ has
@@ -499,7 +499,7 @@ handled one at a time.
 ### Progress notifications
 
 Four tools make many requests and can run for tens of seconds: `sync_all_courses`,
-`crawl_course`, `obs_get_course_prerequisites` (the postrequisite scan reads every branch
+`crawl_course`, `course_prerequisites(mode="graph")` (the postrequisite scan reads every branch
 table on a cold cache) and `obs_get_elective_group` (spaced OBS checks). When the client
 sends a `progressToken` with the call, they emit `notifications/progress` while they
 run, with a short Turkish message naming the current step:
@@ -507,7 +507,7 @@ run, with a short Turkish message naming the current step:
 | Tool | `progress` / `total` |
 | --- | --- |
 | `sync_all_courses` | courses finished / courses to sync |
-| `obs_get_course_prerequisites` | branch tables read / branches to scan |
+| `course_prerequisites(mode="graph")` | branch tables read / branches to scan |
 | `obs_get_elective_group` | two read steps, then one step per checked section |
 | `crawl_course` | pages read, no total (the page count is not known in advance) |
 
@@ -519,11 +519,11 @@ server-to-client stream open.
 
 ### Searching and organizing mail
 
-- `mail_list_folders`: every folder with its role and counts.
+- `mail_list(kind="folders")`: every folder with its role and counts.
 - `mail_search`: text, sender, recipient, subject, date range, unread, flagged and
   attachments, in one folder or `ALL` (every folder except trash, junk and drafts). It goes
   back to the oldest message on the server and pages with `next_offset`.
-- `mail_get_thread`: a whole conversation, received and sent messages together.
+- `mail_read(mode="thread")`: a whole conversation, received and sent messages together.
 
 ### Writing mail
 
@@ -597,8 +597,8 @@ result must not be resent before the user checks OBS.
   from İTÜ's records. Nothing is uploaded.
 
 Reads that need no switch: `obs_recheck_registration_draft` (reruns OBS's check on the saved
-draft; it does not change its CRNs), `obs_get_registration_draft_crns`, `obs_get_contact_types`,
-`obs_get_graduation_ceremony` (guest names only with `include_guests=true`) and
+draft; it does not change its CRNs), `obs_get_registration_draft(view="crns")`, `obs_get(kind="contact_types")`,
+`obs_get(kind="graduation_ceremony")` (guest names only with `include_guests=true`) and
 `obs_get_ceremony_guest_ticket`.
 
 ### İTÜ Kovan file cloud
@@ -613,14 +613,14 @@ All Kovan tools stay on the local stdio server; the remote HTTP server never off
 
 Reading:
 
-- `kovan_list`: a folder's items (name, path, type, size, modified, etag), or one item with `depth=0`.
-- `kovan_search`: names containing a text. Kovan answers WebDAV SEARCH with 501, so folders are
+- `kovan_browse(mode="list")`: a folder's items (name, path, type, size, modified, etag), or one item with `depth=0`.
+- `kovan_browse(mode="search")`: names containing a text. Kovan answers WebDAV SEARCH with 501, so folders are
   walked with Depth 1 PROPFIND requests, at most 60 folders, 8 levels and 50 results.
-- `kovan_get_quota`: used and free space. A negative free value from the server means unknown.
+- `kovan_info(kind="quota")`: used and free space. A negative free value from the server means unknown.
 - `kovan_read_file`: the text of a PDF, DOCX, PPTX or text file up to 25 MiB, read in memory.
 - `kovan_download`: saves a file under `downloads/kovan` in the state directory, with the same
   name rules as `download_resource`.
-- `kovan_list_shares`: the student's shares. Link passwords (and their hashes) are never returned.
+- `kovan_info(kind="shares")`: the student's shares. Link passwords (and their hashes) are never returned.
 
 Writing. On by default, like mail; `NINOVA_KOVAN_WRITES=0` switches all five off:
 
@@ -640,7 +640,7 @@ Writes are sent once and never retried; a connection lost during one is reported
 
 Mail tools select `INBOX` or the existing sent folder with `readonly=True` and fetch
 content with `BODY.PEEK`. `mail_search` opens other folders the same way. Use
-`mailbox="SENT"` for a UID from `mail_list_sent`, and the returned `mailbox` for one from
+`mailbox="SENT"` for a UID from `mail_list(kind="sent")`, and the returned `mailbox` for one from
 `mail_search`. The default is `INBOX`. Sent-folder
 discovery uses the IMAP role or a known existing name, including ITU's `sent-mail`.
 If discovery is ambiguous, set `NINOVA_MAIL_SENT_MAILBOX` in the process environment
@@ -681,15 +681,15 @@ the published tool set.
 
 ### OBS tools
 
-- `obs_auth_status` — JWT / SSO readiness
-- `obs_get_profile` / `obs_list_programs` / `obs_list_semesters`
-- `obs_get_registration_status` / `obs_get_advisor` / `obs_get_internships` / `obs_get_contacts`
+- `auth_status(service="obs")` — JWT / SSO readiness
+- `obs_get(kind="profile")` / `obs_get(kind="programs")` / `obs_get(kind="semesters")`
+- `obs_get_registration_status` / `obs_get(kind="advisor")` / `obs_get(kind="internships")` / `obs_get(kind="contacts")`
 - `obs_list_registered_courses` — registered classes for a semester
 - `obs_get_course_grades` / `obs_get_attendance` — per class (`sinifId` or course code)
 - `obs_get_schedule` — weekly + final calendar
 - `obs_get_graduation_remaining` — remaining courses / debts
-- `obs_download_transcript`: save transcript PDF under the downloads directory (`obs/` by
-  default); it writes to disk, so like `download_resource`/`snapshot_page` it is not exposed
+- `obs_download(kind="transcript")`: save transcript PDF under the downloads directory (`obs/` by
+  default); it writes to disk, so like `download_resource`/`page_snapshot(mode="save")` it is not exposed
   by the remote HTTP transport
 
 #### More OBS student pages
@@ -697,28 +697,28 @@ the published tool set.
 These read the remaining student endpoints of the OBS SPA (all `GET`; paths taken from the
 SPA's own JavaScript). Free text OBS sends is marked untrusted.
 
-- `obs_get_registration_history(limit?, include_time_check?)` — add/drop request history
+- `obs_get(kind="registration_history", limit?, include_time_check?)` — add/drop request history
   (`Sinif/DersKayitIstekleri`), newest first; per CRN `ok`, and for a refused CRN the OBS
   `result_code` with its meaning. The student's identity number is never returned.
   `include_time_check` adds `Takvim/KayitZamaniKontrolu` as OBS sends it.
-- `obs_get_announcements(announcement_id?, english?, limit?)` — OBS's own notices
+- `obs_get(kind="announcements", announcement_id?, english?, limit?)` — OBS's own notices
   (`Duyuru/Liste/{tr-tr|en-US}/duyuru`, `Duyuru/Detay/{id}`), HTML turned into text.
   `get_digest` also reads them as the `obs_announcements` source.
-- `obs_get_course_surveys(semester?, course?)` — course evaluation survey links of a term
+- `obs_get(kind="course_surveys", semester?, course?)` — course evaluation survey links of a term
   (`sinif/SinifAnketBilgileri/{termId}`) joined to the registered courses by CRN. OBS does not
   say whether a survey was already filled in.
-- `obs_get_academic_calendar(calendar_type?, semester?)` — the signed-in calendar
+- `obs_get(kind="academic_calendar", calendar_type?, semester?)` — the signed-in calendar
   (`Takvim/AkademikTakvimTipiListesi`, `Takvim/DonemListesi/{typeId}`,
   `Takvim/AkademikTakvimDetay/{termId}`).
-- `obs_get_portal_status()` — OBS menus closed right now (`KapaliMenuListesi`) with the tool
+- `obs_get(kind="portal_status")` — OBS menus closed right now (`KapaliMenuListesi`) with the tool
   that reads the same data, extra process links (`SurecYonetimiYetkiKontrol`) and the
   student's roles from `OgrenciYetkiListesi` (role and program level only; no numbers or ids).
-- `obs_get_graduation_ceremony()` — ceremony application window, attendance answer, places and
+- `obs_get(kind="graduation_ceremony")` — ceremony application window, attendance answer, places and
   guest count (`MezuniyetToreni/BasvuruDonemi`, `KatilimDurumu`, `MekanListesi`,
   `MisafirListesi`); guest names and tickets are not returned.
-- `obs_get_elective_group_courses(group_id)` — courses of an elective group (`GrupDersBilgi/{id}`),
+- `obs_get(kind="elective_group_courses", group_id)` — courses of an elective group (`GrupDersBilgi/{id}`),
   a plain read unlike `obs_get_elective_group`.
-- `obs_download_microcredential(output_dir?)` — saves `Belgeler/MikroKrediOnizleme` as a PDF,
+- `obs_download(kind="microcredential", output_dir?)` — saves `Belgeler/MikroKrediOnizleme` as a PDF,
   like the transcript tool (local only).
 - `obs_get_graduation_remaining(program="primary"|"secondary")` reads
   `BirincilMezuniyetimeNeKaldi` / `IkincilMezuniyetimeNeKaldi` (double major, minor), and
@@ -787,11 +787,11 @@ with no mark yet is `not_entered`, never an absence. A sample is in
 
 ### Portal and derived planning tools
 
-- `obs_get_campus_card` — balance and recent campus-card movements
+- `portal_get(kind="campus_card")` — balance and recent campus-card movements
 - `get_cafeteria_menu(date, meal, vegan)` — dated menu, calories and allergens
-- `obs_get_notifications(notification_id, limit)` — list/detail when Portal API permits;
+- `portal_get(kind="notifications", notification_id, limit)` — list/detail when Portal API permits;
   falls back to the server-rendered widget when the Portal WebMethod is unavailable
-- `obs_get_help_tickets(query, limit, include_details=false)`: search the Portal list by
+- `portal_get(kind="help_tickets", query, limit, include_details=false)`: search the Portal list by
   ticket ID, title or status. Each row returns `id`, `title`, `unit`, `category`,
   `status`, `created_at`, `updated_at`, `url` and `has_reply`. `total_matching_count`
   is measured before the limit. The Portal list alone leaves unit, category and dates
@@ -799,7 +799,7 @@ with no mark yet is `not_entered`, never an absence. A sample is in
   from the help desk, which opens one ticket page per selected row. A failed detail
   read keeps the Portal row and adds `detail_warning`. Relative `age` is not an exact
   creation date.
-- `get_help_ticket(ticket_id, include_sensitive=false)`: read one of your own tickets
+- `portal_get(kind="help_ticket", ticket_id, include_sensitive=false)`: read one of your own tickets
   from the authenticated help desk, including its description, subcategory, operation
   history, institutional replies and attachment links. Only IDs that appear in your own
   Portal ticket list are read; any other ID is refused before a request is made.
@@ -811,16 +811,16 @@ with no mark yet is `not_entered`, never an absence. A sample is in
   month/day/year (checked against a live ticket). Timestamps use the source's local
   time without assuming a timezone. Detail reads share the course-cache TTL
   (60 seconds by default).
-- `obs_get_cloud_quota(include_accounts=false)`: mail and cloud storage quota. With
+- `portal_get(kind="cloud_quota", include_accounts=false)`: mail and cloud storage quota. With
   `include_accounts=true` the Portal account widget (`GetUserAccountInfo`) is read too and
   `accounts` says whether the Kovan and Skype accounts are active.
-- `get_campus_events(event_id, limit=10)`: the campus events the Portal lists
+- `portal_get(kind="campus_events", event_id, limit=10)`: the campus events the Portal lists
   (`GetEtkinlik`, about ten). `listed_date` is the date the Portal prints next to an event,
   which for some events is the publication date. With `event_id` the tool reads that
   event's page on `etkinlik.itu.edu.tr` instead: `start` and `end` (ISO, UTC+3), place,
   category and description. That site is public: the request uses a fresh session with
   no cookies, only HTTPS on that one host is allowed, and every redirect is checked.
-- `portal_get_internship_announcements(sections)`: the Portal internship pages, read as
+- `portal_get(kind="internship_announcements", sections)`: the Portal internship pages, read as
   HTML (ASP.NET pages, no JSON service). `announcements` (staj-duyuru.aspx) lists the
   faculty's announcements from the `.doc-detail` data attributes; `info`
   (staj-bilgileri.aspx) lists each internship with company, type, scope, days, dates,
@@ -829,18 +829,18 @@ with no mark yet is `not_entered`, never an absence. A sample is in
   `rules_entered=false` when none are in the system. A section that fails is reported
   with `status: "unavailable"` and the others are still returned. Nothing is uploaded,
   downloaded or posted.
-- `portal_get_scholarships()`: scholarship applications (burs-islemleri/) and the
+- `portal_get(kind="scholarships")`: scholarship applications (burs-islemleri/) and the
   scholarships registered in the system (aktif-burslar.aspx). Rows are keyed `faculty`,
   `stage`, `status`, `date` and `name`, `faculty`, `start_date`, `duration`, `amount`.
   The page's own "no records" line is returned as `empty_message`, its alert boxes
   (such as the application deadline) as `notices`.
-- `portal_get_dorm_applications()`: dorm assignment history (/apps/yurt/) and the dorm
+- `portal_get(kind="dorm_applications")`: dorm assignment history (/apps/yurt/) and the dorm
   application history page. Columns of a non-empty table were not seen on a live
   account, so rows are keyed by a slug of each header. When the history page carries
   neither a table nor a message, `empty_message` says so.
-- `obs_simulate_cumulative_gpa(projected_grades, default_grade, extra_courses, semester)`: projects the cumulative GPA from the student's own record; a retake replaces the earlier grade; read-only estimate
-- `obs_calculate_gpa(projected_grades)` — projected values override existing grades
-- `calculate_target_gpa` — aggregate target-GPA estimate without reading OBS
+- `gpa(mode="simulate", projected_grades, default_grade, extra_courses, semester)`: projects the cumulative GPA from the student's own record; a retake replaces the earlier grade; read-only estimate
+- `gpa(mode="term", projected_grades)` — projected values override existing grades
+- `gpa(mode="target")` — aggregate target-GPA estimate without reading OBS
 - `estimate_relative_grade(class_scores, my_score)` — likely letter grade under İTÜ's
   bağıl değerlendirme rules, by both official methods (T-score against an example
   class-level table, and mean ± standard-deviation multiples); pure local computation,
@@ -877,8 +877,8 @@ as the matching tool and changes nothing at the university.
 
 | `dataset` | Columns | Source |
 | --- | --- | --- |
-| `term_grades` | Ders Kodu, Ders Adı, Kredi, Harf Notu | as `obs_calculate_gpa`; the term average is in `term_gpa` |
-| `all_grades` | Dönem, Ders Kodu, Ders Adı, Kredi, Harf Notu, Durum | the record of `obs_simulate_cumulative_gpa`; Durum is `Sayılıyor`, `Tekrar edildi`, `Ortalamaya girmez` or `Kredi bilinmiyor` |
+| `term_grades` | Ders Kodu, Ders Adı, Kredi, Harf Notu | as `gpa(mode="term")`; the term average is in `term_gpa` |
+| `all_grades` | Dönem, Ders Kodu, Ders Adı, Kredi, Harf Notu, Durum | the record of `gpa(mode="simulate")`; Durum is `Sayılıyor`, `Tekrar edildi`, `Ortalamaya girmez` or `Kredi bilinmiyor` |
 | `weekly_schedule` | Gün, Başlangıç, Bitiş, Ders Kodu, Ders Adı, CRN, Bina, Derslik | as `obs_get_schedule` |
 | `deadlines` | Ders Kodu, Ders, Ödev, Son Teslim (ISO), Son Teslim, Yüklendi | the stored tracking snapshot, every dated assignment; no sync is run |
 
@@ -944,7 +944,7 @@ hours (a quiz 30 minutes) and the description says "Süre bilinmiyor".
 Each event's UID is `itu-mcp-<sha1 of source, course, kind and title>@itu-mcp`, so a new
 sync updates an event instead of adding a copy and an unchanged event is not sent again.
 Only resources with such a UID are ever updated or deleted; the user's own events and a
-timetable imported from `export_course_schedule_ics` are never touched. An event whose
+timetable imported from `export_ics(kind="course")` are never touched. An event whose
 source failed to load, an event that already started, and every event when `kinds` is
 given, are never deleted. Creating uses `If-None-Match: *`, updating and deleting use
 `If-Match` with the ETag read in the same run, and a change made meanwhile on the phone is
@@ -957,8 +957,8 @@ are in the `calendar` toolset and are not served on the remote HTTP transport.
 - `get_course_equivalences`: the official OBS equivalence table of a degree plan, which
   shows the codes that count in place of a plan course.
 
-- `obs_search_courses` / `obs_get_course_prerequisites`
-- `get_public_course_schedule` / `get_public_course_prerequisites`
+- `obs_search_courses` / `course_prerequisites(mode="graph")`
+- `get_public_course_schedule` / `course_prerequisites(mode="page")`
   - Schedule queries accept an optional course name/code fragment, such as
     `query="Differential Equations"` or `query="MAT201E"`. Matching ignores case,
     accents and code spacing, and includes full sections. Filtering happens in
@@ -976,7 +976,7 @@ are in the `calendar` toolset and are not served on the remote HTTP transport.
   `sınav`, `bütünleme`) leaves out registration rows that contain the same word, such as
   "Final Registration"; the result says so in `query_note`. With only one of `date_from`
   and `date_to`, `coverage_warning` appears only when that date lies outside `coverage`
-- `list_degree_faculties` → `list_degree_programs` → `build_degree_plan`
+- `degree_plan(mode="faculties")` → `degree_plan(mode="programs")` → `degree_plan(mode="plan")`
 - `find_open_course_sections(department_codes, program_type?, min_available_seats?, query?, program_code?)`:
   sections with seats the student can take, across up to 25 selected departments. OBS
   reserves part of a section's capacity for named programmes (`PROGRAM/quota/enrolled`
@@ -999,13 +999,13 @@ are in the `calendar` toolset and are not served on the remote HTTP transport.
 - Seat watch (local state, no login; see [tracking.md](tracking.md#seat-watch)). The server
   does not run in the background and sends no notifications: seats are read only when the
   check tool is called, by the user or by a scheduled task on the client
-  - `watch_course_sections(crns, department_code?, program_type?)`: adds up to 12 CRNs per
+  - `seat_watch(action="add", crns, department_code?, program_type?)`: adds up to 12 CRNs per
     call to a watch list of at most 20 sections. Without `department_code` the branch is found
     from the archive's current-term search index and confirmed against the live schedule
-  - `unwatch_course_sections(crns? | stale_only? | clear_all?)`: removes the named CRNs, the
+  - `seat_watch(action="remove", crns? | stale_only? | clear_all?)`: removes the named CRNs, the
     entries left from a past term, or the whole list
-  - `list_watched_course_sections`: the stored list and last observation, without reading OBS
-  - `check_watched_course_sections`: one schedule request per watched branch. Reports capacity,
+  - `seat_watch_status(mode="list")`: the stored list and last observation, without reading OBS
+  - `seat_watch_status(mode="check")`: one schedule request per watched branch. Reports capacity,
     enrolled, seats free and `changes` (`opened`, `filled`, `capacity_raised`, `delisted`, ...)
     per section. `unknown` is never a free seat and `not_listed` is not the same as full.
     `freshness.all_from_cache` says the numbers were not re-read, with `retry_after_seconds`
@@ -1019,36 +1019,36 @@ are in the `calendar` toolset and are not served on the remote HTTP transport.
   a disagreement is reported, never resolved silently in either direction, and a failed or
   missing lookup reports `available: false` without affecting the OBS-derived answer.
 - `search_itu_directory` — uses the official CSRF-protected directory form
-- `search_campus_locations`: official OBS building codes and names (not coordinates).
+- `campus_info(kind="locations")`: official OBS building codes and names (not coordinates).
   `locations` are buildings, `sub_locations` block or room codes inside a building (the
   source lists `DZB` only that way), `pseudo_entries` rows that are not places (online,
   to be announced). The source covers teaching buildings and sports areas only
-- `get_shuttle_schedule` / `get_sports_facility_hours`. Sports hours are `HH:MM` with
+- `campus_info(kind="shuttle")` / `campus_info(kind="sports")`. Sports hours are `HH:MM` with
   `closed: true` for a period the facility does not open, and a closure written into the
   facility name on the page ("(Pazartesi Kapalı)") is returned as `closed_days`
 - `get_itu_announcements`: İTÜ, ÖDEK, İKM, SKS and Erasmus aggregation, newest first across
   sources by `published_at_iso` (undated last). `empty_sources` names sources that answered
   with no items, `source_errors` those that failed. When `limit` is smaller than what the
   sources offer, each source first gets an equal share
-- `akademi_search_people(query, faculty?, limit)`: people on akademi.itu.edu.tr, the public
+- `akademi(mode="search", query, faculty?, limit)`: people on akademi.itu.edu.tr, the public
   profile site of İTÜ academic staff. Without `faculty` it calls the site's own person search
   (`/search-person?st=`); with `faculty` (an id or part of a name) it reads that faculty's page,
   which also gives each person's department, and filters it by `query`. An unknown faculty
   returns the list of faculties in the error
-- `akademi_get_profile(username_or_url, include_courses)`: one profile (`/tr/<username>/`):
+- `akademi(mode="profile", username_or_url, include_courses)`: one profile (`/tr/<username>/`):
   title, name, research areas, education, faculty and department, about text with the office
   line when it has one, e-mail and phone lines, Scopus / Web of Science / Scholar / ResearchGate
   links, awards and the links of the person's publication, project and thesis pages (those
   pages are not read). `include_courses` adds the current term's courses from `/<username>/Dersler`.
   An unknown username is an error (the site redirects it to `kullaniciBulunamadi.html`)
-- `akademi_stats`: head counts per academic title from the home page chart
+- `akademi(mode="stats")`: head counts per academic title from the home page chart
   (`POST /default.aspx/GetAcademicProfileInformation`)
-- `parttime_list_announcements`, `parttime_get_rules`, `parttime_list_units`: the public pages of
+- `parttime(kind="announcements")`, `parttime(kind="rules")`, `parttime(kind="units")`: the public pages of
   the part-time student work system (yarizamanli.itu.edu.tr): hiring announcements (unit,
   positions, weekly hours, gross hourly pay, application window) and notices to working
   students, the rules (Usul ve Esaslar) article by article, and the units that may hire. The
   per-announcement and per-unit "Detay" postbacks are not read; nothing signs in or applies
-- `export_course_schedule_ics(crns, department_codes, program_type?, term_start?, term_end?)`:
+- `export_ics(kind="course", crns, department_codes, program_type?, term_start?, term_end?)`:
   the weekly meetings of the given CRNs as iCalendar (RFC 5545) text, read from the public
   course schedule. Each meeting is a weekly recurring event between the first and last day
   of classes. `term_start` and `term_end` (`YYYY-MM-DD`) are optional: when one is omitted
@@ -1060,7 +1060,7 @@ are in the `calendar` toolset and are not served on the remote HTTP transport.
   or time (an OBS placeholder such as `-`, `--`, `-/-`) is listed in `skipped` with a reason and gets no
   event; CRNs not found in the scanned departments are in `missing_crns`. Holidays and
   make-up classes are not removed from the recurrence
-- `export_exam_schedule_ics(course_codes)`: the current public final exam schedule, filtered
+- `export_ics(kind="exam", course_codes)`: the current public final exam schedule, filtered
   to the given course codes, as single dated events. Rows with an unreadable date or time
   are in `skipped`, codes without a row in `not_found`, and a branch whose schedule is not
   published yet is skipped with `exam_schedule_not_published`. When only a start time is
@@ -1068,7 +1068,7 @@ are in the `calendar` toolset and are not served on the remote HTTP transport.
 
 Both export tools return the calendar in `ics` together with `event_count`, `summary`,
 `suggested_filename` and `mime_type: "text/calendar"`. They return text only and never write
-a file, so unlike `download_resource` and `obs_download_transcript` they need no
+a file, so unlike `download_resource` and `obs_download(kind="transcript")` they need no
 `output_dir` and are available on the remote transport; save the text as a UTF-8 `.ics`
 file on the client side. Times are Europe/Istanbul local times with a fixed UTC+3
 `VTIMEZONE` block written by the server itself (no dependency on the system timezone
@@ -1085,51 +1085,51 @@ All public HTTP clients use exact HTTPS host allowlists and the shared
 Backed by [itu-archive](https://github.com/yatuk/itu-archive), which preserves every term
 from 2016-2017 onward. OBS publishes only the active term, so these answer what OBS cannot.
 
-- `archive_list_terms` — archived terms, their source, and known gaps
-- `archive_who_taught(course_code)` — instructors per course, ranked by terms taught
-- `archive_course_history(course_code)` — term-by-term sections, instructors, and seasonality
-- `archive_fill_rate(crn | course_code)` — quota time series for a CRN, or historical fill
+- `archive_meta(kind="terms")` — archived terms, their source, and known gaps
+- `archive_course(view="instructors", course_code)` — instructors per course, ranked by terms taught
+- `archive_course(view="history", course_code)` — term-by-term sections, instructors, and seasonality
+- `archive_course(view="fill_rate", crn | course_code)` — quota time series for a CRN, or historical fill
   ratios across a course's past sections
-- `archive_instructor_courses(instructor)` — an instructor's course history
-- `archive_term_sections(term, branch | course_code)` — sections for a term, including terms
+- `archive_find(kind="instructor", query)` — an instructor's course history
+- `archive_sections(mode="term", term, branch | course_code)` — sections for a term, including terms
   OBS has not published yet
-- `archive_search_courses(query)` — search the full archive course index by code or name
+- `archive_find(kind="courses", query)` — search the full archive course index by code or name
   fragment, across every term ever seen (`obs_search_courses` only covers the active term)
-- `archive_list_branches(term)` — every branch present in one term's dump, with section/course
+- `archive_meta(kind="branches", term)` — every branch present in one term's dump, with section/course
   counts; answers "does this branch even have a döküm for this term?" directly
-- `archive_compare_terms(course_code, term_a, term_b)` — diffs one course's sections between
+- `archive_course(view="compare", course_code, term_a, term_b)` — diffs one course's sections between
   two terms: instructor turnover, section-count delta, capacity/fill movement
 - `plan_remaining_courses(program_id?)` — combines `obs_get_graduation_remaining`'s remaining
-  required courses with archive seasonality and `archive_who_taught` history, producing one
+  required courses with archive seasonality and `archive_course(view="instructors")` history, producing one
   scheduling recommendation per course (e.g. "only offered in Güz, usually taught by X,
-  average fill 0.95") instead of requiring a manual `archive_course_history` call per course
-- `archive_grade_distribution(course_code, term?)`: letter grade counts, published total and
+  average fill 0.95") instead of requiring a manual `archive_course(view="history")` call per course
+- `archive_course(view="grades", course_code, term?)`: letter grade counts, published total and
   percentages per term (from 2023-2024 on), with the OBS source URL. Only the exact code is
   read: `BLG 212` and `BLG 212E` are never merged, the sibling is listed under `related_codes`,
   and `same_counts_as` marks terms where the archive holds identical numbers under both codes.
   Grade labels are passed through as published (including the `+` grades) and a label missing
   from a term is not zero-filled. `total_mismatch` flags a published total that differs from
   the sum of the counts; both numbers are kept
-- `archive_course_catalog(course_code)`: names, language, credits, description, learning
+- `archive_course(view="catalog", course_code)`: names, language, credits, description, learning
   outcomes, weekly topics, textbooks and source URL. Fields the catalog lacks are named in
   `missing_fields`
-- `archive_course_unlocks(course_code)`: courses that list the course as a prerequisite. Direct
+- `archive_course(view="unlocks", course_code)`: courses that list the course as a prerequisite. Direct
   next level only. Prerequisite rules have AND/OR alternatives and minimum grades that this
   flat list does not express, so use `explain_course_eligibility` for the real rule
-- `archive_search_sections(term?, course_code?, course_name?, instructor?, day?, limit?)`:
+- `archive_sections(mode="search", term?, course_code?, course_name?, instructor?, day?, limit?)`:
   searches one whole term across all branches. Turkish-aware matching ("sahin" finds "Şahin"),
   defaults to the archive's current term, reports `match_count` and `truncated`
-- `archive_exam_schedule(term, branch?, course_code?, limit?)`: the exam schedule recorded for
+- `archive_sections(mode="exams", term, branch?, course_code?, limit?)`: the exam schedule recorded for
   a term. Most terms have none, and that comes back as `exam_schedule_not_recorded`, not as an
   empty schedule
-- `archive_status`: last run, last success, section count, partial flag, failed branches and
+- `archive_meta(kind="status")`: last run, last success, section count, partial flag, failed branches and
   data age in days. Informational only: the archive stops scraping outside registration and
   add/drop weeks, so an old date is expected
 
 Every result carries a `coverage` field. An empty result means one of three different things
 — the term was never captured (`term_missing`), the branch is absent from that term's dump
 (`branch_absent_from_term`), or the filters matched nothing (`covered`) — and the tool always
-says which. Quota data is not live: `archive_fill_rate` reports the age of the last snapshot and whether the archive is scanning (it pauses outside registration and add/drop weeks); check OBS before registering.
+says which. Quota data is not live: `archive_course(view="fill_rate")` reports the age of the last snapshot and whether the archive is scanning (it pauses outside registration and add/drop weeks); check OBS before registering.
 
 The dataset tools above use the same field with their own values, so "the archive never
 recorded this file" stays distinct from "nothing matched": `branch_grades_missing`,
@@ -1160,7 +1160,7 @@ misread in these tools' output.
 - `gpa_scenario(target_gpa="", projected="")` — current GPA, what-if, target average
 - `registration_week(candidates)`: compares candidate course codes and CRNs (one
   comma-separated string) for registration week. Sections, then `check_course_conflicts`,
-  `explain_course_eligibility`, `archive_fill_rate` and `archive_grade_distribution`, then a
+  `explain_course_eligibility`, `archive_course(view="fill_rate")` and `archive_course(view="grades")`, then a
   recommendation with the open risks. It restates that `missing_crns` means "not checked",
   that eligibility `unknown` is not "no prerequisite", that archive `coverage` values such
   as `branch_grades_missing` mean "not recorded", and that validator status `incomplete` is
@@ -1199,9 +1199,9 @@ redirects, throttle and TTL caches all apply):
 Resource templates:
 
 - `itu://archive/catalog/{course_code}`: the archive catalog entry of a course, the same
-  payload as `archive_course_catalog`
+  payload as `archive_course(view="catalog")`
 - `itu://archive/grades/{course_code}`: the historical letter grade distribution of a
-  course, the same payload as `archive_grade_distribution` over every recorded term
+  course, the same payload as `archive_course(view="grades")` over every recorded term
 - `itu://degree-plan/{program_code}`: the latest official undergraduate degree plan of an
   OBS program code such as `BLGE_LS`, with older versions under `available_plans`. The
   public form is keyed by faculty, so the faculty is found by reading each faculty's
@@ -1228,10 +1228,10 @@ transports, and `itu-mcp --list-resources` prints the URIs and the templates.
 
 ### Library tools
 
-- `library_search` / `library_get_item` / `library_check_availability` are public.
+- `library_search` / `library_item(mode="record")` / `library_item(mode="availability")` are public.
   The default Sirsi adapter uses `SD_ILS:` record IDs and paginates using `next_offset`.
   Copy statuses that require asynchronous loading remain unknown.
-- `library_get_account` / `library_list_loans` are unavailable on the current Sirsi
+- `library_account(kind="account")` / `library_account(kind="loans")` are unavailable on the current Sirsi
   platform. Separate library credentials apply only to explicit legacy configuration.
 - `library_renew_loan` and `library_reserve_item` are unavailable on Sirsi. In legacy
   mode they are dry-run by default and submit only with `confirm=true`. They are not
@@ -1246,7 +1246,7 @@ opt-in `proquest_search`. See [library-catalog.md](library-catalog.md).
 
 ### Moodle and pool course sites
 
-- `moodle_list_courses`, `moodle_get_course`, `moodle_get_announcements`,
+- `moodle_list_courses`, `moodle_get_course`, `moodle_get_course(section="announcements")`,
   `moodle_get_upcoming_events`: İTÜ Moodle, with the same username and password as Ninova.
 - `moodle_read_resource`: text of one Moodle file. Local stdio only.
 - `pool_list_documents`, `pool_read_document`: public documents of the physics, chemistry
@@ -1257,8 +1257,8 @@ opt-in `proquest_search`. See [library-catalog.md](library-catalog.md).
 
 ### Instructor ratings (no credentials)
 
-- `hocametre_search_instructors`, `hocametre_get_instructor`,
-  `hocametre_lookup_instructors`: anonymous student ratings from notkutusu.com.
+- `hocametre_instructors(mode="search")`, `hocametre_instructors(mode="profile")`,
+  `hocametre_instructors(mode="lookup")`: anonymous student ratings from notkutusu.com.
 - `hocametre_rate_course_sections`: the sections of a course next to their instructors'
   ratings.
 

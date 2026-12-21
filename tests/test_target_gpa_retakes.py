@@ -47,7 +47,7 @@ class TargetGpaWithRetakesTests(unittest.TestCase):
         self.assertFalse(result["feasible_on_4_scale"])
         self.assertEqual(result["maximum_possible_gpa"], 2.21)
         self.assertFalse(result["retakes_considered"])
-        self.assertIn("obs_simulate_cumulative_gpa", result["assumption"])
+        self.assertIn("gpa(mode='simulate'", result["assumption"])
         self.assertIn("retakes", result["assumption"])
         self.assertEqual(result["resulting_credits"], 119.0)
 

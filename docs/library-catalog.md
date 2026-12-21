@@ -9,15 +9,15 @@ is a zero-based result offset. Pass `next_offset` to retrieve another page.
 offset of 10000; `pagination_limit_reached` distinguishes that bound from exhaustion.
 A single-result query may redirect directly to a detail page.
 
-`library_get_item` reads bibliographic fields and the public copy table.
+`library_item(mode="record")` reads bibliographic fields and the public copy table.
 The current catalog loads copy status with a separate asynchronous request. This
 adapter does not execute that JavaScript or submit that request. It preserves the
 copy location, barcode and call number and reports a pending status as unknown.
-`library_check_availability` therefore returns `available=null` when this is the
+`library_item(mode="availability")` therefore returns `available=null` when this is the
 only status evidence. The official catalog link is the source for current shelf
 availability. Missing copy tables do not prove that an item has no copies.
 
-`library_get_account` and `library_list_loans` read the student's own account
+`library_account(kind="account")` and `library_account(kind="loans")` read the student's own account
 on the current catalog. The account is separate from Ninova: it signs in with
 the university number and a library PIN (`NINOVA_LIBRARY_ID`,
 `NINOVA_LIBRARY_PIN`; `NINOVA_LIBRARY_NAME` is only for the legacy platform).

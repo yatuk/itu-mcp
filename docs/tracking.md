@@ -73,17 +73,17 @@ During registration and add/drop weeks a full section can open at any moment.
 The seat watch tools keep a short list of CRNs and report what changed in the
 public OBS course schedule since the last look. They need no login.
 
-- `watch_course_sections(crns, department_code?, program_type?)` adds sections.
-- `unwatch_course_sections(crns? | stale_only? | clear_all?)` removes them.
-- `list_watched_course_sections` shows the stored list without reading OBS.
-- `check_watched_course_sections` reads the schedule and reports the changes.
+- `seat_watch(action="add", crns, department_code?, program_type?)` adds sections.
+- `seat_watch(action="remove", crns? | stale_only? | clear_all?)` removes them.
+- `seat_watch_status(mode="list")` shows the stored list without reading OBS.
+- `seat_watch_status(mode="check")` reads the schedule and reports the changes.
 
 ### It does not run in the background
 
 An MCP server only does something when a client calls one of its tools. This
 server has no timer, no background thread and no way to send a notification.
 Adding a CRN to the watch list does not start any monitoring. Seats are read
-only at the moment `check_watched_course_sections` is called.
+only at the moment `seat_watch_status(mode="check")` is called.
 
 To be told when a seat opens, something on the client side has to call the
 check periodically: a scheduled task in the MCP client (for example a recurring
@@ -99,7 +99,7 @@ program level and branch, so the tool needs both.
 - With `department_code` (and `program_type`, default `LS`) the CRN is looked up
   in that branch's schedule.
 - Without it, the branch and level come from the course archive's whole-term
-  search index (the data behind `archive_search_sections`), which maps every
+  search index (the data behind `archive_sections(mode="search")`), which maps every
   CRN of the current term to its branch. The match is then confirmed against
   the live OBS schedule. This is only used while the archive's current term is
   the term OBS is serving. If they differ, the tool asks for `department_code`
@@ -133,7 +133,7 @@ recent change of a section visible on later checks.
 
 The first check of a section returns `changes: ["baseline"]`. It records the
 numbers and claims no change. The `current` figures returned by
-`watch_course_sections` are informational and are not a baseline.
+`seat_watch(action="add")` are informational and are not a baseline.
 
 `seats_free` is capacity minus enrolled. Part of a section's capacity can be
 reserved for particular programs. When OBS lists a reservation the section
@@ -187,7 +187,7 @@ OBS reuses CRNs across terms. Every watch entry stores the term it was added
 in. On a check, an entry whose term is not the active OBS term is returned as
 `stale_term` with its old observation. It is not compared with the current
 schedule, because the same CRN may now belong to a different course.
-`unwatch_course_sections(stale_only=true)` removes these entries. Adding the
+`seat_watch(action="remove", stale_only=true)` removes these entries. Adding the
 same CRN again in the new term replaces the old entry and starts a new
 baseline.
 
@@ -201,9 +201,9 @@ previous file intact. A missing file is an empty list. A file that cannot be
 parsed is also treated as an empty list and the tools return a `state_warning`.
 The server does not crash, and the file is rewritten on the next change.
 
-The three tools that write this file (`watch_course_sections`,
-`unwatch_course_sections`, `check_watched_course_sections`) are announced to
-clients as not read-only, like `sync_all_courses`. `list_watched_course_sections`
+The three tools that write this file (`seat_watch(action="add")`,
+`seat_watch(action="remove")`, `seat_watch_status(mode="check")`) are announced to
+clients as not read-only, like `sync_all_courses`. `seat_watch_status(mode="list")`
 is read-only. All four are available on the remote HTTP transport, again like
 `sync_all_courses`: they write only inside the server's own state directory and
 never touch a university account. A remote server is single-tenant, so everyone

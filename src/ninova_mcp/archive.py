@@ -1043,7 +1043,7 @@ def resolve_term(value: Any, index_terms: Any) -> tuple[str, dict[str, Any]]:
         listed = ", ".join(nearest_terms(by_slug, slug)) or "yok"
         raise ValueError(
             f"Dönem arşivde yok: {value!r} ({slug} olarak okundu). Arşivdeki en yakın dönemler: "
-            f"{listed}. Tüm liste için archive_list_terms. {TERM_FORMS_HELP}"
+            f"{listed}. Tüm liste için archive_meta(kind='terms'). {TERM_FORMS_HELP}"
         )
     return slug, entry
 

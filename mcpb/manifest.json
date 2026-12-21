@@ -58,8 +58,8 @@
       "description": "List recent INBOX headers and UIDs without marking messages as read."
     },
     {
-      "name": "mail_get_message",
-      "description": "Read one bounded INBOX message without downloading attachments or changing unread state."
+      "name": "mail_read",
+      "description": "Read mail by a UID from mail_list_inbox, mail_list or mail_search; pass the mailbox returned with it. mode: message (default; bounded body and attachment metadata) or thread (the whole conversation, oldest first, received and sent, outside trash, junk and drafts)."
     },
     {
       "name": "mail_get_attachment",
@@ -78,60 +78,12 @@
       "description": "List all discovered Ninova courses from the dashboard."
     },
     {
-      "name": "get_courses",
-      "description": "Return all courses visible in the Ninova dashboard."
+      "name": "get_course",
+      "description": "Read one section of a Ninova course. section: announcements, assignments (detail pages unless include_details=false), attendance, class_files ('SÄ±nÄ±f DosyalarÄ±'), lesson_files ('Ders DosyalarÄ±'), info ('SÄ±nÄ±f Bilgileri'), sections (course routes), grades, message_board, remote_learning..."
     },
     {
-      "name": "get_course_announcements",
-      "description": "Return announcements for a specific Ninova course."
-    },
-    {
-      "name": "get_course_class_files",
-      "description": "List files and folders under the Ninova 'Sınıf Dosyaları' section for a course."
-    },
-    {
-      "name": "get_course_lesson_files",
-      "description": "List files and folders under the Ninova 'Ders Dosyaları' section for a course."
-    },
-    {
-      "name": "get_course_assignments",
-      "description": "Return a course's assignment list together with each assignment's full detail page."
-    },
-    {
-      "name": "get_course_info",
-      "description": "Return structured information from a course's 'Sınıf Bilgileri' page."
-    },
-    {
-      "name": "get_course_sections",
-      "description": "List the direct course routes exposed on the Ninova course home page."
-    },
-    {
-      "name": "get_course_grades",
-      "description": "Read the Ninova 'Notlar' page for a course."
-    },
-    {
-      "name": "get_course_message_board",
-      "description": "Read the Ninova 'Mesaj Panosu' page for a course."
-    },
-    {
-      "name": "get_course_attendance",
-      "description": "Read the Ninova 'Yoklama' page for a course."
-    },
-    {
-      "name": "get_course_remote_learning",
-      "description": "Read the Ninova 'Uzaktan Eğitim' page for a course."
-    },
-    {
-      "name": "get_course_overview",
-      "description": "Return a combined view of a course's sections, announcements, assignments, files, grades, message board, attendance, and remote learning routes."
-    },
-    {
-      "name": "get_dashboard_announcements",
-      "description": "Return the announcements listed under the Ninova dashboard's aggregated announcements page."
-    },
-    {
-      "name": "get_dashboard_assignments",
-      "description": "Return the assignments listed under the Ninova dashboard's aggregated assignments page, including full details."
+      "name": "get_dashboard_feed",
+      "description": "Read the Ninova dashboard's aggregated page across all courses. kind: announcements (include_full_text fetches each body) or assignments (detail pages unless include_details=false)."
     },
     {
       "name": "sync_all_courses",
@@ -158,12 +110,8 @@
       "description": "Download a Ninova file or other authenticated resource to disk."
     },
     {
-      "name": "snapshot_page",
-      "description": "Save a structured snapshot of a Ninova page for later comparison."
-    },
-    {
-      "name": "diff_snapshot",
-      "description": "Compare the current state of a Ninova page against a previously stored snapshot."
+      "name": "page_snapshot",
+      "description": "Track changes on a Ninova page. mode: save (store a structured snapshot, returns snapshot_path) or diff (compare the live page with the latest matching snapshot, or snapshot_path)."
     }
   ],
   "user_config": {

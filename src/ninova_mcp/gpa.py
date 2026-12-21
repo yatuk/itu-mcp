@@ -753,7 +753,7 @@ def calculate_target_gpa(
                 "Bu sonuç, future_credits içindeki hiçbir dersin tekrar olmadığını varsayar. "
                 "Tekrar alınan ders eski notunun yerine geçer ve kredi eklemez; bu durumda "
                 "ulaşılabilir ortalama daha yüksektir. Tekrarları retakes ile bildirin ya da "
-                "öğrencinin kendi kaydından hesaplayan obs_simulate_cumulative_gpa(target_gpa=...) "
+                "öğrencinin kendi kaydından hesaplayan gpa(mode='simulate', target_gpa=...) "
                 "aracını kullanın."
             ),
             "note": "Bilgi amaçlı tahmindir; ders tekrarları ve özel OBS kuralları hesaba katılmaz.",

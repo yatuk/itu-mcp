@@ -422,7 +422,7 @@ class CheckTests(SeatWatchTestCase):
         result = self.check()
         self.assertEqual(result["sections"], [])
         self.assertEqual(self.schedules.calls, [])
-        self.assertIn("watch_course_sections", result["note"])
+        self.assertIn("seat_watch(action='add')", result["note"])
 
     def test_reserved_seats_are_flagged(self) -> None:
         self.schedules.set("BLG", [section("12472", "BLG 223E", 80, 43, reservation="BLG/40/40")])

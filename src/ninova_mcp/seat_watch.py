@@ -62,7 +62,7 @@ _UNKNOWN_TERM_LABEL = "Bilinmeyen Dönem"
 
 NO_BACKGROUND_NOTE = (
     "Sunucu arka planda çalışmaz ve kendiliğinden bildirim göndermez. Kontenjan yalnızca "
-    "check_watched_course_sections çağrıldığında okunur; düzenli kontrol için bu aracı "
+    "seat_watch_status(mode='check') çağrıldığında okunur; düzenli kontrol için bu aracı "
     "istemci tarafındaki zamanlanmış bir görev çağırmalıdır."
 )
 
@@ -454,7 +454,7 @@ class SeatWatchToolsMixin:
                 raise ObsError(
                     f"En fazla {MAX_WATCHED_SECTIONS} şube izlenebilir (şu an {len(watches)}). "
                     "Her kontrol branş başına bir OBS isteği gönderdiği için liste sınırlı. "
-                    "unwatch_course_sections ile yer açın."
+                    "seat_watch(action='remove') ile yer açın."
                 )
             if branch:
                 groups = {(level or "LS", branch): selected}
@@ -529,7 +529,7 @@ class SeatWatchToolsMixin:
                 "watch_limit": MAX_WATCHED_SECTIONS,
                 "baseline_note": (
                     "'current' yalnızca bilgi içindir. Karşılaştırma tabanı ilk "
-                    "check_watched_course_sections çağrısında kurulur."
+                    "seat_watch_status(mode='check') çağrısında kurulur."
                 ),
                 "background_note": NO_BACKGROUND_NOTE,
             }
@@ -565,7 +565,7 @@ class SeatWatchToolsMixin:
             "sections": sections,
             "source_note": (
                 "Bu liste yerel kayıttır; OBS okunmadı. Güncel kontenjan için "
-                "check_watched_course_sections çağırın."
+                "seat_watch_status(mode='check') çağırın."
             ),
             "background_note": NO_BACKGROUND_NOTE,
         }
@@ -800,12 +800,12 @@ class SeatWatchToolsMixin:
                     + "Aracı döngüde art arda çağırmayın."
                 )
             if not watches:
-                result["note"] = "İzlenen şube yok. watch_course_sections ile CRN ekleyin."
+                result["note"] = "İzlenen şube yok. seat_watch(action='add') ile CRN ekleyin."
             if result["summary"]["stale_term"]:
                 result["stale_note"] = (
                     "Bazı kayıtlar önceki bir döneme ait. CRN'ler dönemler arasında yeniden "
                     "kullanıldığı için bunlar karşılaştırılmadı. "
-                    "unwatch_course_sections(stale_only=true) ile temizleyin."
+                    "seat_watch(action='remove', stale_only=true) ile temizleyin."
                 )
             if warning:
                 result["state_warning"] = warning

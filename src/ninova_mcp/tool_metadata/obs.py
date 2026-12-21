@@ -8,43 +8,6 @@ from .common import include_raw_property
 
 OBS_TOOLS: list[dict[str, Any]] = [
     {
-        "name": "obs_get_profile",
-        "title": "OBS Profile",
-        "description": "Read OBS personal/program profile. The student's name and student number are shown. National ID and passport numbers, e-mail addresses, phone numbers, address fields, birth date and place, and parents' names are redacted, and redacted_fields names the hidden fields. include_sensitive=true has an effect only when the operator set NINOVA_ALLOW_SENSITIVE_OUTPUT.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "include_sensitive": {
-                    "type": "boolean",
-                    "default": False,
-                    "description": "Include the redacted fields (ID numbers, e-mail, phone, address, birth data). Ignored unless the operator set NINOVA_ALLOW_SENSITIVE_OUTPUT.",
-                },
-                "include_raw": include_raw_property("obs_get_profile"),
-            },
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "obs_list_programs",
-        "title": "OBS Programs",
-        "description": "List the student's OBS academic programs (e.g. undergraduate major).",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"include_raw": include_raw_property("obs_list_programs")},
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "obs_list_semesters",
-        "title": "OBS Semesters",
-        "description": "List academic semesters available in OBS for the student.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"include_raw": include_raw_property("obs_list_semesters")},
-            "additionalProperties": False,
-        },
-    },
-    {
         "name": "obs_get_grade_distribution",
         "title": "OBS Grade Distribution",
         "description": (
@@ -59,39 +22,6 @@ OBS_TOOLS: list[dict[str, Any]] = [
             "year": {"type": "integer", "minimum": 1900, "maximum": 2100, "description": "Academic ending year; 2026 selects 2025-2026."},
             "term_code": {"type": "string", "pattern": "^[0-9]{6}$", "description": "Optional official term code from available_terms; determines year when year is omitted."},
         }, "required": ["course_code"], "additionalProperties": False},
-    },
-    {
-        "name": "obs_get_advisor",
-        "title": "OBS Advisor",
-        "description": "Read academic advisor information from OBS.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"include_raw": include_raw_property("obs_get_advisor")},
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "obs_get_internships",
-        "title": "OBS Internships",
-        "description": "Read internship records from OBS.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"include_raw": include_raw_property("obs_get_internships")},
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "obs_get_contacts",
-        "title": "OBS Contacts",
-        "description": "Read contact records from OBS. Phone numbers, e-mail addresses and postal addresses are redacted by default, and redacted_fields names the hidden rows. include_sensitive=true has an effect only when the operator set NINOVA_ALLOW_SENSITIVE_OUTPUT.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "include_sensitive": {"type": "boolean", "default": False},
-                "include_raw": include_raw_property("obs_get_contacts"),
-            },
-            "additionalProperties": False,
-        },
     },
     {
         "name": "obs_list_registered_courses",
@@ -119,7 +49,7 @@ OBS_TOOLS: list[dict[str, Any]] = [
             "Read the official midterm and/or letter grades for an OBS class (by sinifId or "
             "course code) — the authoritative record. For grades as entered in the Ninova "
             "LMS by the instructor, which can differ before the official record is updated, "
-            "use get_course_grades instead. include_distribution=true adds the class's own "
+            "use get_course(section='grades') instead. include_distribution=true adds the class's own "
             "letter-grade distribution as OBS shows it on the end-of-term grades page."
         ),
         "inputSchema": {
@@ -151,7 +81,7 @@ OBS_TOOLS: list[dict[str, Any]] = [
             "absence-risk summary by default. summary.status is ok, no_attendance_recorded "
             "(the instructor has not entered any attendance for the class yet; this is not zero "
             "absences) or unavailable. For attendance as recorded in the Ninova LMS "
-            "by the instructor, use get_course_attendance instead."
+            "by the instructor, use get_course(section='attendance') instead."
         ),
         "inputSchema": {
             "type": "object",
@@ -216,7 +146,7 @@ OBS_TOOLS: list[dict[str, Any]] = [
             "counted for the course taken against it, and credit_differs is true when the two "
             "differ. The raw 'graduation' payload the summary was built from is returned only "
             "with include_raw=true. For a double major or minor pass program='secondary'; "
-            "summary.open_elective_slots carries group ids that obs_get_elective_group_courses lists."
+            "summary.open_elective_slots carries group ids that obs_get(kind='elective_group_courses') lists."
         ),
         "inputSchema": {
             "type": "object",
@@ -235,19 +165,6 @@ OBS_TOOLS: list[dict[str, Any]] = [
                         "status and debts; available=false when there is no such program."
                     ),
                 },
-            },
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "obs_download_transcript",
-        "title": "OBS Transcript PDF",
-        "description": "Download OBS transcript preview PDF to the local state downloads folder.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "english": {"type": "boolean", "default": False},
-                "output_dir": {"type": "string"},
             },
             "additionalProperties": False,
         },
@@ -325,133 +242,85 @@ OBS_TOOLS: list[dict[str, Any]] = [
     },
 ]
 
+OBS_GET_KINDS: tuple[str, ...] = (
+    "profile", "programs", "semesters", "advisor", "internships", "contacts", "contact_types",
+    "portal_status", "registration_history", "announcements", "course_surveys", "academic_calendar",
+    "graduation_ceremony", "elective_group_courses",
+)
+# One schema per parameter; app_obs publishes the same descriptions from here.
+OBS_GET_PROPERTIES: dict[str, dict[str, Any]] = {
+    "kind": {"type": "string", "enum": list(OBS_GET_KINDS), "description": (
+        "contact_types: ids for obs_save_contact. portal_status: closed OBS menus; use when an OBS tool fails. "
+        "registration_history: add/drop results and refusal reasons. announcements: OBS notices, not course ones. "
+        "course_surveys: open evaluation surveys. academic_calendar: signed-in view; public page is get_academic_calendar. "
+        "elective_group_courses: plain list; obs_get_elective_group checks sections."
+    )},
+    "include_sensitive": {
+        "type": "boolean",
+        "default": False,
+        "description": "Include the redacted fields (ID numbers, e-mail, phone, address, birth data). Ignored unless the operator set NINOVA_ALLOW_SENSITIVE_OUTPUT.",
+    },
+    "include_raw": include_raw_property("obs_get"),
+    "limit": {
+        "type": "integer", "minimum": 1, "maximum": 100,
+        "description": "registration_history (default 20, max 100) and announcements (default 30, max 50).",
+    },
+    "include_time_check": {
+        "type": "boolean", "default": False,
+        "description": "registration_history: also read OBS's registration-time check (Takvim/KayitZamaniKontrolu), as OBS sends it.",
+    },
+    "announcement_id": {"type": "integer", "description": "announcements: return this announcement's full text."},
+    "english": {"type": "boolean", "default": False, "description": "announcements: read the English version of the list."},
+    "semester": {
+        "type": ["string", "integer"],
+        "description": "course_surveys, academic_calendar: term code (202610), OBS term id or term name. Default: latest term.",
+    },
+    "course": {"type": ["string", "integer"], "description": "course_surveys: keep only courses matching this code, CRN or name."},
+    "calendar_type": {
+        "type": ["string", "integer"],
+        "description": "academic_calendar: calendar type id or part of its name (e.g. 'Lisans').",
+    },
+    "include_guests": {
+        "type": "boolean", "default": False,
+        "description": "graduation_ceremony: list the guests with names and guest_id. Only when the user asks for the list.",
+    },
+    "group_id": {"type": "integer", "minimum": 1, "description": "elective_group_courses (required there): OBS course group id (grupId)."},
+}
+OBS_DOWNLOAD_PROPERTIES: dict[str, dict[str, Any]] = {
+    "kind": {"type": "string", "enum": ["transcript", "microcredential"], "description": "Which document to save."},
+    "english": {"type": "boolean", "default": False, "description": "transcript only: the English transcript."},
+    "output_dir": {"type": "string", "description": "Folder inside the downloads directory; obs/ when omitted."},
+}
+
 OBS_READ_TOOLS: list[dict[str, Any]] = [
     {
-        "name": "obs_get_registration_history",
-        "title": "OBS Add/Drop History",
+        "name": "obs_get",
+        "title": "OBS Record",
         "description": (
-            "Read the student's OBS add/drop request history (Ders Kayıt İşlem Geçmişi), newest first. "
-            "Each request has its time, the CRNs asked to add and drop, and per CRN ok=true/false; a refused "
-            "CRN carries OBS's result_code and its meaning in reason. Use it for 'did my registration go "
-            "through' and 'why was CRN x refused'. include_time_check adds OBS's registration-time check."
+            "Read one part of the student's OBS record, chosen by kind. profile and contacts hide ID numbers, "
+            "e-mail, phone, address, birth data and parents' names and name them in redacted_fields; "
+            "include_sensitive works only if the operator set NINOVA_ALLOW_SENSITIVE_OUTPUT. "
+            "The student's name and number are shown."
         ),
         "inputSchema": {
             "type": "object",
-            "properties": {
-                "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20},
-                "include_time_check": {
-                    "type": "boolean", "default": False,
-                    "description": "Also read OBS's registration-time check (Takvim/KayitZamaniKontrolu), as OBS sends it.",
-                },
-            },
+            "properties": OBS_GET_PROPERTIES,
+            "required": ["kind"],
             "additionalProperties": False,
         },
     },
     {
-        "name": "obs_get_announcements",
-        "title": "OBS Announcements",
+        "name": "obs_download",
+        "title": "OBS Document PDF",
         "description": (
-            "Read the announcements OBS shows on its own pages (registration, graduation, system notices), "
-            "newest first, with a plain-text summary. Pass announcement_id for the full text of one. These "
-            "are OBS notices, not course announcements: for those use Ninova and Moodle tools or get_digest."
+            "Save an OBS document preview as a PDF under the downloads folder (obs/ by default) and return its "
+            "path. kind: transcript (english=true for the English one) or microcredential (fails with OBS's "
+            "message when the student has none)."
         ),
         "inputSchema": {
             "type": "object",
-            "properties": {
-                "announcement_id": {"type": "integer", "description": "announcement_id from the list; returns that announcement's full text."},
-                "english": {"type": "boolean", "default": False, "description": "Read the English version of the list."},
-                "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 30},
-            },
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "obs_get_course_surveys",
-        "title": "OBS Course Surveys",
-        "description": (
-            "Show which registered courses of a term have an open course evaluation survey (ders "
-            "değerlendirme anketi) in OBS, with the survey link. OBS does not say whether a survey was "
-            "already filled in; survey_open only means a link is listed."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "semester": {"type": ["string", "integer"], "description": "Term code (202610), OBS term id, or term name. Default: latest term."},
-                "course": {"type": ["string", "integer"], "description": "Optional course code, CRN or name to keep only matching courses."},
-            },
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "obs_get_academic_calendar",
-        "title": "OBS Academic Calendar",
-        "description": (
-            "Read the academic calendar OBS shows to the signed-in student: the calendar types "
-            "(undergraduate, graduate, ...), the terms of the chosen type and the dated events of one term "
-            "(registration, add/drop, exams, holidays). Defaults: the first type and the newest term OBS "
-            "lists. The public calendar page is get_academic_calendar."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "calendar_type": {"type": ["string", "integer"], "description": "Calendar type id or part of its name (e.g. 'Lisans')."},
-                "semester": {"type": ["string", "integer"], "description": "Term id, term code or term name among the type's terms."},
-            },
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "obs_get_portal_status",
-        "title": "OBS Portal Status",
-        "description": (
-            "Say which OBS menus are closed for the student right now (for example course registration "
-            "outside its window), with the itu-mcp tool that reads the same data, plus extra process links "
-            "OBS grants and the student's roles (role and program level only). Use it when an OBS tool "
-            "fails or to check whether registration pages are open."
-        ),
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
-    },
-    {
-        "name": "obs_get_graduation_ceremony",
-        "title": "OBS Graduation Ceremony",
-        "description": (
-            "Read the graduation ceremony application in OBS: whether one is open, the application and "
-            "ticket windows, the student's attendance answer, the places (place_options carry the place_id "
-            "obs_add_ceremony_guest takes) and how many guests are registered. Guest names and guest_ids "
-            "are shown only with include_guests=true; set it only when the user asks for the guest list."
-        ),
-        "inputSchema": {"type": "object", "properties": {
-            "include_guests": {
-                "type": "boolean", "default": False,
-                "description": "List the guests with names and guest_id. Only when the user asks for the list.",
-            },
-        }, "additionalProperties": False},
-    },
-    {
-        "name": "obs_get_elective_group_courses",
-        "title": "OBS Elective Group Courses",
-        "description": (
-            "List the courses of one elective course group as OBS's graduation page shows them: code, name, "
-            "credit, ECTS and theory/practice/lab hours. group_id comes from the graduation plan. A plain "
-            "read; obs_get_elective_group also checks every section against the student record."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {"group_id": {"type": "integer", "minimum": 1, "description": "OBS course group id (grupId)."}},
-            "required": ["group_id"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "obs_download_microcredential",
-        "title": "OBS Microcredential PDF",
-        "description": (
-            "Save the OBS microcredential (mikrokredi) document preview as a PDF under the downloads "
-            "folder (obs/ by default) and return its path. Fails with OBS's message when the student has none."
-        ),
-        "inputSchema": {
-            "type": "object",
-            "properties": {"output_dir": {"type": "string"}},
+            "properties": OBS_DOWNLOAD_PROPERTIES,
+            "required": ["kind"],
             "additionalProperties": False,
         },
     },

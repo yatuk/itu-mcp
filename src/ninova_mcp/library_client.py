@@ -14,7 +14,7 @@ import requests
 from .cache import TtlCache, parse_ttl_seconds
 from .client import DEFAULT_HEADERS, _request_delay_seconds
 from .http_security import request_with_safe_redirects
-from .library_account import LibraryAccountClient
+from .library_account import BROWSER_CHECK_MESSAGE, BROWSER_CHECK_PATH, LibraryAccountClient
 from .library_catalog import CATALOG_URL, RECORD_PATTERN, SEARCH_FIELDS, parse_record, parse_search, record_url
 from .parsing import clean_text, make_soup
 from .public_parsing import (
@@ -123,6 +123,8 @@ class LibraryClient:
         if self._legacy:
             return
         parsed = urlsplit(url)
+        if parsed.path == BROWSER_CHECK_PATH:
+            raise LibraryError(BROWSER_CHECK_MESSAGE)
         prefix = "/client/tr_TR/default/"
         root = parsed.path in {prefix.rstrip("/"), prefix}
         search = parsed.path == prefix + "search/results"

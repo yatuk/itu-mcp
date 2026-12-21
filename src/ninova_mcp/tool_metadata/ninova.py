@@ -52,11 +52,11 @@ NINOVA_TOOLS: list[dict[str, Any]] = [
         "name": "get_course",
         "title": "Get Course Section",
         "description": (
-            "Read one section of a Ninova course. section: announcements, assignments (detail pages "
-            "unless include_details=false), attendance, class_files ('SÄ±nÄ±f DosyalarÄ±'), lesson_files "
-            "('Ders DosyalarÄ±'), info ('SÄ±nÄ±f Bilgileri'), sections (course routes), grades, message_board, "
-            "remote_learning, overview (all of them; from the stored snapshot unless refresh=true, "
-            "stale=true means older than the limit). grades and attendance are the LMS copies: "
+            "Read one section of a Ninova course. section: announcements, assignments, "
+            "attendance, class_files ('Sınıf Dosyaları'), lesson_files "
+            "('Ders Dosyaları'), info ('Sınıf Bilgileri'), sections (course routes), grades, message_board, "
+            "remote_learning, overview (all of them, from the stored snapshot unless refresh=true)."
+            " grades and attendance are the LMS copies: "
             "for official ones use obs_get_course_grades or obs_get_attendance instead. In attendance only "
             "total_absent_marks are absences; never report unmarked or future marks as absences, and say the "
             "count is uncertain when absence_counts_reliable is false. A parameter another section uses is refused."

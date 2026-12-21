@@ -176,7 +176,7 @@ class ListTests(unittest.TestCase):
         result = make_app().archive_list_terms()
         self.assertEqual([item["term"] for item in result["coverage_may_differ"]], [LIVE])
         self.assertIn("düzey", result["coverage_note"])
-        self.assertIn("archive_list_branches", result["coverage_note"])
+        self.assertIn("archive_meta(kind='branches'", result["coverage_note"])
 
     def test_list_terms_without_an_outlier_says_nothing(self) -> None:
         documents = dict(DOCUMENTS)

@@ -140,7 +140,7 @@ def mailbox_argument(value: str) -> str:
     """``INBOX``, ``SENT`` (whichever folder holds sent mail) or a folder name."""
     name = value.strip() if isinstance(value, str) else ""
     if not name or len(name) > 200 or any(not char.isprintable() for char in name):
-        raise ItuMailError("mailbox must be INBOX, SENT or a folder name from mail_list_folders.")
+        raise ItuMailError("mailbox must be INBOX, SENT or a folder name from mail_list(kind='folders').")
     if name.upper() == "INBOX":
         return "INBOX"
     return "SENT" if name in {"SENT", "sent"} else name
@@ -893,7 +893,7 @@ class ItuMailClient:
         if not re.fullmatch(r"[1-9][0-9]{0,19}", uid):
             raise ItuMailError("Message UID must be a positive integer returned by a mail listing.")
         if not re.fullmatch(r"[1-9][0-9]{0,3}(?:\.[1-9][0-9]{0,3}){0,9}", part_id):
-            raise ItuMailError("Attachment part_id must be returned by mail_get_message.")
+            raise ItuMailError("Attachment part_id must be returned by mail_read(mode='message').")
         max_chars = max(1_000, min(int(max_chars), MAX_BODY_CHARS))
 
         with self._connection() as connection:

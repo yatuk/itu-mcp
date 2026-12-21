@@ -54,7 +54,7 @@ class KovanToolsMixin:
         if entry is None:
             raise KovanError(f"Not found on Kovan: {normalize_path(path)}")
         if entry["type"] != "file":
-            raise KovanError(f"{entry['path']} is a folder; use kovan_list.")
+            raise KovanError(f"{entry['path']} is a folder; use kovan_browse(mode='list').")
         return entry
 
     def kovan_read_file(self, path: str, max_chars: int = 20000) -> dict[str, Any]:

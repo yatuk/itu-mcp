@@ -45,7 +45,7 @@ This project logs in to İTÜ Ninova, OBS, Portal and optionally İTÜ Mail with
   than 443 are refused.
 - A URL or path that comes from a tool argument can reach one host only: the Ninova
   host (`ninova.itu.edu.tr`). This covers `read_page`, `download_resource`,
-  `read_resource_text(url=)`, `snapshot_page`, `diff_snapshot`, `crawl_course`,
+  `read_resource_text(url=)`, `page_snapshot(mode="save")`, `page_snapshot(mode="diff")`, `crawl_course`,
   `get_assignment_upload_slots` and `submit_assignment`. Such a request may be
   redirected to the sign-on host and back, nowhere else, and a response that ends on
   another host is discarded. Tool arguments never select the host.
@@ -367,7 +367,7 @@ wrote. The file tools therefore do not let an argument choose a place on disk.
   `\\?\`) are refused, the last ones without touching the filesystem. Files larger
   than 25 MiB are refused, and a PDF is read up to 50 pages with the result saying that
   it was truncated.
-- `download_resource` and `obs_download_transcript` write only inside the downloads
+- `download_resource` and `obs_download(kind="transcript")` write only inside the downloads
   directory. `output_dir` may name a subdirectory of it. An existing file is never
   replaced by `download_resource`: the new one gets `-2`, `-3` and so on.
 - File names are made safe: path separators and control characters are replaced,
@@ -380,7 +380,7 @@ wrote. The file tools therefore do not let an argument choose a place on disk.
   keeps a file out of a start-up folder.
 - Downloads are limited to 200 MiB, checked while streaming. `NINOVA_MAX_DOWNLOAD_MB`
   changes the limit.
-- `diff_snapshot(snapshot_path=...)` reads only inside the snapshot directory.
+- `page_snapshot(mode="diff", snapshot_path=...)` reads only inside the snapshot directory.
 - The operator can allow more directories with `NINOVA_EXTRA_READ_DIRS` (reading) and
   `NINOVA_EXTRA_DOWNLOAD_DIRS` (writing): absolute directories separated by the
   platform's path separator (`;` on Windows, `:` elsewhere), default empty. A tool
@@ -390,7 +390,7 @@ wrote. The file tools therefore do not let an argument choose a place on disk.
 
 ## Sensitive output
 
-`obs_get_profile`, `obs_get_contacts` and `get_help_ticket` accept
+`obs_get(kind="profile")`, `obs_get(kind="contacts")` and `portal_get(kind="help_ticket")` accept
 `include_sensitive=true`, which is again an argument the model writes. It is honoured
 only when the operator has set `NINOVA_ALLOW_SENSITIVE_OUTPUT=1` (default off).
 Otherwise the redacted result is returned together with
@@ -426,7 +426,7 @@ File permissions:
   directory with wider permissions is tightened when one of these files is written.
   The temporary file used during a write has mode `0600` from the start, and it
   replaces the old file in one step, so an interrupted write leaves the old file
-  intact. A transcript saved by `obs_download_transcript` is `0600` as well; the
+  intact. A transcript saved by `obs_download(kind="transcript")` is `0600` as well; the
   directory you chose for it is left as it is.
 - Windows: there are no such permission bits, and `chmod` there only toggles the
   read-only flag. The files are protected by the access control list of your user

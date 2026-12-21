@@ -18,12 +18,9 @@ _UNREDUCED = (
 )
 
 INCLUDE_RAW_DESCRIPTIONS: dict[str, str] = {
-    "obs_get_profile": _UNREDUCED + " Redaction is applied either way.",
-    "obs_list_programs": _UNREDUCED,
-    "obs_list_semesters": _UNREDUCED,
-    "obs_get_advisor": _UNREDUCED,
-    "obs_get_internships": _UNREDUCED,
-    "obs_get_contacts": _UNREDUCED + " Redaction is applied either way.",
+    # profile, programs, semesters, advisor, internships and contacts; redaction
+    # (profile, contacts) is applied either way.
+    "obs_get": _UNREDUCED + " Redaction is applied either way.",
     "obs_list_registered_courses": (
         "Return every row as OBS sends it, with the term repeated on each row in both languages. "
         "Default false: one language per label and the term stated once in semester."

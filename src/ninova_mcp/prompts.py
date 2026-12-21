@@ -142,29 +142,29 @@ def gpa_scenario(target_gpa: str = "", projected: str = "") -> str:
     """Compute current GPA, run what-if projections, and back out a target."""
     lines = [
         "Ortalamamı hesapla ve senaryo çalıştır.\n",
-        "1. Önce `obs_calculate_gpa()` ile mevcut durumu al.",
-        "   Genel ortalama (GANO) soruluyorsa `obs_simulate_cumulative_gpa` kullan: "
-        "tekrar alınan dersleri eski notun yerine sayar. `obs_calculate_gpa` yalnızca dönem ortalaması verir.",
+        "1. Önce `gpa(mode='term')` ile mevcut durumu al.",
+        "   Genel ortalama (GANO) soruluyorsa `gpa(mode='simulate')` kullan: "
+        "tekrar alınan dersleri eski notun yerine sayar. `gpa(mode='term')` yalnızca dönem ortalaması verir.",
     ]
     if projected.strip():
         lines.append(
-            f"2. Ardından `obs_calculate_gpa(projected_grades=…)` ile şu "
+            f"2. Ardından `gpa(mode='term', projected_grades=…)` ile şu "
             f"varsayımı dene: {projected.strip()}. Beklenen notları "
             '`{"BLG 223E": "AA"}` biçiminde ver; anahtar ders kodu ya da CRN olabilir.'
         )
     else:
         lines.append(
             "2. Notu henüz girilmemiş dersler için makul bir beklenti sorup "
-            "`obs_calculate_gpa(projected_grades=…)` ile what-if çalıştır."
+            "`gpa(mode='term', projected_grades=…)` ile what-if çalıştır."
         )
     if target_gpa.strip():
         lines.append(
-            f"3. `obs_simulate_cumulative_gpa(target_gpa=...)` ile {target_gpa.strip()} GANO'ya "
+            f"3. `gpa(mode='simulate', target_gpa=...)` ile {target_gpa.strip()} GANO'ya "
             "ulaşmak için kalan derslerde gereken ortalamayı hesapla."
         )
     else:
         lines.append(
-            "3. Kullanıcı bir hedef GANO söylerse `obs_simulate_cumulative_gpa(target_gpa=...)` "
+            "3. Kullanıcı bir hedef GANO söylerse `gpa(mode='simulate', target_gpa=...)` "
             "ile gereken ortalamayı hesapla."
         )
     lines.append(

@@ -1219,7 +1219,7 @@ else:
         semester=Annotated[str | int | float | None, Field(description=(
             "Term to calculate. Accepted forms: the term code as a number or a string "
             '(202410 or "202410"), the internal term id (akademikDonemId from '
-            'obs_list_semesters), or the term name ("2024-2025 Güz"). '
+            'obs_get(kind="semesters")), or the term name ("2024-2025 Güz"). '
             "Omit it for the latest term."
         ))],
         projected_grades=Annotated[dict[str, str] | None, Field(description=(

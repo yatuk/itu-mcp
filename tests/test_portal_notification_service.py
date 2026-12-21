@@ -227,7 +227,7 @@ class HomepageFallbackTests(unittest.TestCase):
 
 class MetadataTests(unittest.TestCase):
     def test_include_all_is_typed_and_described(self) -> None:
-        tool = next(tool for tool in PORTAL_TOOLS if tool["name"] == "obs_get_notifications")
+        tool = next(tool for tool in PORTAL_TOOLS if tool["name"] == "portal_get")
         properties = tool["inputSchema"]["properties"]
         self.assertEqual(properties["include_all"]["type"], "boolean")
         self.assertIs(properties["include_all"]["default"], False)

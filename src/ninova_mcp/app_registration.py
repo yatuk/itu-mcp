@@ -7,13 +7,14 @@ account. Its strict argument types and the operator opt-in live here too.
 from __future__ import annotations
 
 import os
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, StrictBool
 
 from .client import NinovaError
 from .obs_client import ObsClient, ObsError, ObsPublicClient
-from .tool_params import publish_include_raw
+from .tool_metadata.registration import DRAFT_VIEW_PROPERTY
+from .tool_params import publish_include_raw, publish_parameter_schema
 
 RegistrationDraftCrns = Annotated[
     list[Annotated[str, Field(strict=True, pattern=r"^[0-9]{4,5}$")]],
@@ -69,7 +70,11 @@ class RegistrationToolsMixin:
             RAW_AVAILABLE_KEY: raw_hint("kayit_durumu", "ders_kayit_durumu", "the unreduced summary"),
         }
 
-    def obs_get_registration_draft(self) -> dict[str, Any]:
+    def obs_get_registration_draft(self, view: str = "full") -> dict[str, Any]:
+        if view == "crns":
+            return self.obs_get_registration_draft_crns()  # type: ignore[attr-defined]
+        if view != "full":
+            raise ValueError("view must be full or crns.")
         return self.obs.get_registration_draft()
 
     def obs_save_registration_draft(
@@ -104,3 +109,7 @@ class RegistrationToolsMixin:
 
 
 publish_include_raw(RegistrationToolsMixin, "obs_get_registration_status")
+publish_parameter_schema(
+    RegistrationToolsMixin.obs_get_registration_draft,
+    view=Annotated[Literal["full", "crns"], Field(description=DRAFT_VIEW_PROPERTY["description"])],
+)

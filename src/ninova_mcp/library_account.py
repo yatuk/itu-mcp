@@ -23,6 +23,13 @@ from .parsing_common import clean_text, make_soup
 
 CATALOG_HOST = "katalog.kutuphane.itu.edu.tr"
 ROOT = f"https://{CATALOG_HOST}/client/tr_TR/default"
+# The catalog sends automated clients to a Cloudflare Turnstile page. It is a
+# check for a person in a browser, so it is reported and never worked around.
+BROWSER_CHECK_PATH = "/ts-verify"
+BROWSER_CHECK_MESSAGE = (
+    "The library catalog is asking for a browser check (Cloudflare Turnstile), so it cannot be read "
+    f"from here right now. Open https://{CATALOG_HOST} in a browser instead."
+)
 ACCOUNT_URL = f"{ROOT}/search/account?dt=list"
 LOGIN_ACTION_MARKER = "patronloginform.loginpageform"
 MAX_ITEMS = 100
@@ -44,6 +51,8 @@ def _validate_url(url: str) -> None:
     except ValueError as exc:
         raise LibraryAccountError("Only the official İTÜ Library catalog host is allowed.") from exc
     path = urlsplit(url).path
+    if path == BROWSER_CHECK_PATH:
+        raise LibraryAccountError(BROWSER_CHECK_MESSAGE)
     if path != "/client/tr_TR/default" and not path.startswith("/client/tr_TR/default/"):
         raise LibraryAccountError("Only the catalog's own pages are allowed.")
 

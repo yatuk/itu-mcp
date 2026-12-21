@@ -70,7 +70,7 @@ class ListToolTests(unittest.TestCase):
         self.assertEqual(item["list_date"], "2041-03-09")
         self.assertFalse(result["metadata_complete"])
         self.assertIn("include_details=true", result["full_fields_hint"])
-        self.assertIn("get_help_ticket", result["full_fields_hint"])
+        self.assertIn("portal_get(kind='help_ticket')", result["full_fields_hint"])
         self.app._client.get_help_desk_html.assert_not_called()
 
     def test_a_field_the_list_should_carry_is_still_missing(self) -> None:
@@ -97,7 +97,7 @@ class ListToolTests(unittest.TestCase):
         self.assertEqual(item["missing_fields"], [])
 
     def test_description_and_schema_default_agree(self) -> None:
-        tool = next(tool for tool in PORTAL_TOOLS if tool["name"] == "obs_get_help_tickets")
+        tool = next(tool for tool in PORTAL_TOOLS if tool["name"] == "portal_get")
         self.assertIs(tool["inputSchema"]["properties"]["include_details"]["default"], False)
         description = tool["description"]
         self.assertNotIn("enriched from the help desk by default", description)

@@ -2,6 +2,40 @@
 
 ## Yayınlanmamış
 
+### Kırıcı değişiklik
+
+- Aynı işi yapan okuma araçları birleşti: 1.7.1'de 136 araç vardı; yeni eklenenlerle birlikte
+  şimdi 114 araç var, varsayılan açık olanlar 58. Dönen veri aynı;
+  ne istendiği bir parametreyle seçiliyor. Eski adlar artık yok. Asistanlar yeni listeyi kendisi okuyor, yalnız
+  eski adları elle yazdığın bir istem, izin listesi ya da `NINOVA_REMOTE_ALLOWED_TOOLS` ayarı varsa güncelle:
+
+| Yeni araç | Eski araç → parametre değeri |
+|---|---|
+| `get_course(section=...)` | `get_course_announcements` → `announcements`, `get_course_assignments` → `assignments`, `get_course_attendance` → `attendance`, `get_course_class_files` → `class_files`, `get_course_lesson_files` → `lesson_files`, `get_course_info` → `info`, `get_course_sections` → `sections`, `get_course_grades` → `grades`, `get_course_message_board` → `message_board`, `get_course_remote_learning` → `remote_learning`, `get_course_overview` → `overview` |
+| `get_dashboard_feed(kind=...)` | `get_dashboard_announcements` → `announcements`, `get_dashboard_assignments` → `assignments` |
+| `page_snapshot(mode=...)` | `snapshot_page` → `save`, `diff_snapshot` → `diff` |
+| `auth_status(service=...)` | `obs_auth_status` → `obs` |
+| `mail_list(kind=...)` | `mail_list_sent` → `sent`, `mail_list_folders` → `folders` |
+| `mail_read(mode=...)` | `mail_get_message` → `message`, `mail_get_thread` → `thread` |
+| `moodle_get_course(section=...)` | `moodle_get_announcements` → `announcements` |
+| `obs_get(kind=...)` | `obs_get_profile` → `profile`, `obs_list_programs` → `programs`, `obs_list_semesters` → `semesters`, `obs_get_advisor` → `advisor`, `obs_get_internships` → `internships`, `obs_get_contacts` → `contacts` |
+| `obs_download(kind=...)` | `obs_download_transcript` → `transcript` |
+| `portal_get(kind=...)` | `obs_get_campus_card` → `campus_card`, `obs_get_cloud_quota` → `cloud_quota`, `obs_get_notifications` → `notifications`, `obs_get_help_tickets` → `help_tickets`, `get_help_ticket` → `help_ticket` |
+| `gpa(mode=...)` | `obs_calculate_gpa` → `term`, `obs_simulate_cumulative_gpa` → `simulate`, `calculate_target_gpa` → `target` |
+| `degree_plan(mode=...)` | `list_degree_faculties` → `faculties`, `list_degree_programs` → `programs`, `build_degree_plan` → `plan` |
+| `course_prerequisites(mode=...)` | `obs_get_course_prerequisites` → `graph`, `get_public_course_prerequisites` → `page` |
+| `seat_watch(action=...)` | `watch_course_sections` → `add`, `unwatch_course_sections` → `remove` |
+| `seat_watch_status(mode=...)` | `list_watched_course_sections` → `list`, `check_watched_course_sections` → `check` |
+| `export_ics(kind=...)` | `export_course_schedule_ics` → `course`, `export_exam_schedule_ics` → `exam` |
+| `library_item(mode=...)` | `library_get_item` → `record`, `library_check_availability` → `availability` |
+| `library_account(kind=...)` | `library_get_account` → `account`, `library_list_loans` → `loans` |
+| `archive_meta(kind=...)` | `archive_list_terms` → `terms`, `archive_status` → `status`, `archive_list_branches` → `branches` |
+| `archive_course(view=...)` | `archive_course_history` → `history`, `archive_who_taught` → `instructors`, `archive_fill_rate` → `fill_rate`, `archive_grade_distribution` → `grades`, `archive_course_catalog` → `catalog`, `archive_course_unlocks` → `unlocks`, `archive_compare_terms` → `compare` |
+| `archive_sections(mode=...)` | `archive_term_sections` → `term`, `archive_search_sections` → `search`, `archive_exam_schedule` → `exams` |
+| `archive_find(kind=...)` | `archive_search_courses` → `courses`, `archive_instructor_courses` → `instructor` |
+| `campus_info(kind=...)` | `get_shuttle_schedule` → `shuttle`, `search_campus_locations` → `locations`, `get_sports_facility_hours` → `sports` |
+| `hocametre_instructors(mode=...)` | `hocametre_search_instructors` → `search`, `hocametre_get_instructor` → `profile`, `hocametre_lookup_instructors` → `lookup` |
+
 ### Düzeltmeler
 
 - İTÜ oturumu düştüğünde OBS, token isteğini giriş sayfasına yönlendiriyordu; haftalık özet ve diğer OBS araçları
@@ -24,6 +58,10 @@
   ve özet araçları (`get_digest`, `get_week_overview`). Diğer gruplar `NINOVA_TOOLSETS=all` ya da
   `NINOVA_TOOLSETS=default,<grup>` ile açılıyor. `itu-mcp setup` Claude Code'u `all` ile kuruyor. Eski
   davranış için `NINOVA_TOOLSETS=all`
+- Araç listesi varsayılan kurulumda %60 kısaldı (1.7.1'de 171 bin, şimdi 68 bin karakter); tüm gruplar açıkken
+  134 bin karakter. Uzun açıklamalar kısaltıldı; güvenlik ve "bunun yerine şunu kullan" cümleleri duruyor
+- Kütüphane kataloğu tarayıcı doğrulaması istediğinde anlaşılmaz bir adres hatası yerine bunu söylüyor
+- README'ye, asistanına yapıştırıp kurulumu ona yaptırabileceğin bir metin eklendi
 - Kapalı bir araç grubu sohbet sırasında açılabiliyor: `list_toolsets` grupları ve açık olup olmadıklarını
   listeliyor, `enable_toolset` bir grubu sunucuyu yeniden başlatmadan açıyor ve istemciye araç listesinin
   değiştiğini bildiriyor (`tools/list_changed`). `NINOVA_DISABLED_TOOLSETS` ile kapatılan gruplar açılmıyor,

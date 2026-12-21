@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-DESCRIPTION_LIMIT = 300
+DESCRIPTION_LIMIT = 500
 WRITE_DESCRIPTION_LIMIT = 700
 PARAM_LIMIT = 400
 _SAFETY = re.compile(

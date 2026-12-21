@@ -205,7 +205,7 @@ class ArchiveHistoryToolsMixin:
         if not siblings and not others:
             return message + (
                 " Hiç açılmamış ya da yalnızca başka bir kodla açılmış dersler bu kod altında "
-                "yer almaz; archive_search_courses ile dersin adından arayın."
+                "yer almaz; archive_find(kind='courses') ile dersin adından arayın."
             )
         message += " Bu, dersin hiç açılmadığı anlamına gelmez; ders başka bir kodla kayıtlı olabilir."
         if others:
@@ -289,7 +289,7 @@ class ArchiveHistoryToolsMixin:
                 "düzeylerini kapsamıyor olabilir: canlı taranan dönem lisans ve lisansüstü şubeleri "
                 "birlikte tutarken eski dökümler yalnızca lisans (LS) düzeyini tutabiliyor. Dönem "
                 "listesinde düzey bilgisi yok; bir dönemin kapsadığı düzeyler için "
-                "archive_list_branches(term) sonucundaki levels alanına bakın. Dönemlerin toplam şube "
+                "archive_meta(kind='branches', term) sonucundaki levels alanına bakın. Dönemlerin toplam şube "
                 "sayılarını bunu bilmeden karşılaştırmayın."
             )
         return result
@@ -648,7 +648,7 @@ class ArchiveHistoryToolsMixin:
                 result["coverage_note"] = (
                     f"{canonical} için {term_slug} döneminde arşivde şube kaydı yok. Kayıtlı "
                     "dönemler available_terms alanında. Bu, dersin o dönem açılmadığını tek "
-                    "başına göstermez; archive_term_sections coverage alanına bakın."
+                    "başına göstermez; archive_sections(mode='term') coverage alanına bakın."
                 )
         self._attach_capture_basis(result, entry, term_slug)
         self._attach_other_branch_codes(result, canonical, entry.get("name"))

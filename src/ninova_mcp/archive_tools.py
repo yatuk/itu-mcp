@@ -317,7 +317,7 @@ class ArchiveDatasetToolsMixin:
         elif coverage == "search_index_missing":
             result["coverage_note"] = (
                 f"{slug} için dönem geneli arama dizini kaydedilmemiş. Sonucun boş olması "
-                "'ders açılmadı' demek değildir; archive_term_sections ile branş bazında deneyin."
+                "'ders açılmadı' demek değildir; archive_sections(mode='term') ile branş bazında deneyin."
             )
         elif not found["match_count"]:
             result["coverage_note"] = (
