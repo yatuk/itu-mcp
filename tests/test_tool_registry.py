@@ -22,7 +22,8 @@ from ninova_mcp.server import (
 # Fixed public expectations remain independent of the production registry.
 EXPECTED_TOOL_GROUPS = {
     "obs": (
-        "obs_auth_status",
+        # auth_status(service="obs") serves the old obs_auth_status.
+        "auth_status",
         "obs_get_profile",
         "obs_list_registered_courses",
         "obs_get_course_grades",
@@ -61,8 +62,8 @@ EXPECTED_TOOL_GROUPS = {
     ),
     "moodle": (
         "moodle_list_courses",
+        # moodle_get_course(section="announcements") serves the old moodle_get_announcements.
         "moodle_get_course",
-        "moodle_get_announcements",
         "moodle_get_upcoming_events",
         "moodle_read_resource",
         "pool_list_documents",

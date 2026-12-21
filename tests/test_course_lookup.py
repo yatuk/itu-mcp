@@ -235,10 +235,8 @@ class CourseArgumentTypeTests(unittest.TestCase):
     """A CRN arrives as a JSON number from some clients."""
 
     NAMES = (
-        "get_course_announcements", "get_course_assignments", "get_course_info", "get_course_sections",
-        "get_course_grades", "get_course_message_board", "get_course_attendance",
-        "get_course_remote_learning", "get_course_class_files", "get_course_lesson_files",
-        "get_course_overview", "get_assignment_upload_slots", "get_updates",
+        # get_course serves every section the get_course_* tools used to.
+        "get_course", "get_assignment_upload_slots", "get_updates",
     )
 
     def test_course_accepts_a_number_on_the_ninova_course_tools(self) -> None:

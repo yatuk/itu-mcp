@@ -137,46 +137,26 @@ FILES_TOOLS: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "snapshot_page",
-        "title": "Snapshot Page",
-        "description": "Save a structured snapshot of a Ninova page for later comparison.",
+        "name": "page_snapshot",
+        "title": "Page Snapshot",
+        "description": (
+            "Track changes on a Ninova page. mode: save (store a structured snapshot, returns snapshot_path) "
+            "or diff (compare the live page with the latest matching snapshot, or snapshot_path)."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "url": {
-                    "type": "string",
-                    "description": "Absolute Ninova URL or relative path.",
-                },
+                "url": {"type": "string", "description": "Absolute Ninova URL or relative path."},
+                "mode": {"type": "string", "enum": ["save", "diff"]},
                 "label": {
                     "type": "string",
-                    "description": "Optional label to help identify the snapshot.",
-                },
-            },
-            "required": ["url"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "diff_snapshot",
-        "title": "Diff Snapshot",
-        "description": "Compare the current state of a Ninova page against a previously stored snapshot.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "url": {
-                    "type": "string",
-                    "description": "Absolute Ninova URL or relative path.",
+                    "description": "save: label stored with the snapshot; diff: pick the latest with this label.",
                 },
                 "snapshot_path": {
-                    "type": "string",
-                    "description": "Optional explicit snapshot file path. If omitted, the latest matching snapshot is used.",
-                },
-                "label": {
-                    "type": "string",
-                    "description": "Optional label filter when selecting the latest snapshot.",
+                    "type": "string", "description": "diff only: snapshot file to compare against.",
                 },
             },
-            "required": ["url"],
+            "required": ["url", "mode"],
             "additionalProperties": False,
         },
     },
