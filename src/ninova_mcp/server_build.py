@@ -64,6 +64,11 @@ def register_tools(
     from mcp.types import ToolAnnotations
 
     from .interaction import INTERACTIVE_TOOL_NAMES
+    from .tool_compact import (
+        shorten_description,
+        shorten_parameter_descriptions,
+        strip_schema_titles,
+    )
     from .mcp_interaction import ToolRunner
 
     metadata = {tool["name"]: tool for tool in TOOLS}
@@ -114,7 +119,7 @@ def register_tools(
             guarded_result,
             name=name,
             title=meta.get("title"),
-            description=meta.get("description"),
+            description=shorten_description(meta.get("description"), write=name in STATEFUL_TOOL_NAMES),
             annotations=ToolAnnotations(
                 title=meta.get("title"),
                 readOnlyHint=name not in STATEFUL_TOOL_NAMES,
@@ -125,6 +130,13 @@ def register_tools(
             ),
             structured_output=name != "mail_get_attachment",
         )
+
+    manager = getattr(mcp, "_tool_manager", None)
+    registered_tools = manager.list_tools() if manager is not None else []
+    for registered in registered_tools if isinstance(registered_tools, list) else []:
+        if registered.name in metadata:
+            shorten_parameter_descriptions(registered.parameters)
+            strip_schema_titles(registered.parameters)
 
 
 def register_prompts(mcp: Any) -> None:
