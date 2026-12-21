@@ -31,6 +31,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .mode_params import check_mode_params, require_mode_params
 from .obs_client import ObsError, ObsPublicClient
 from .parsing import normalize_lookup_text
 from .private_io import write_private_text
@@ -398,6 +399,38 @@ class SeatWatchToolsMixin:
             level = _ARCHIVE_LEVELS.get(str(row[8]).strip().upper()) if len(row) > 8 and row[8] else None
             groups.setdefault((program_type or level or "LS", branch), []).append(crn)
         return groups, missing
+
+    def seat_watch(
+        self,
+        action: str,
+        crns: list[str | int] | None = None,
+        department_code: str | None = None,
+        program_type: str | None = None,
+        stale_only: bool | None = None,
+        clear_all: bool | None = None,
+    ) -> dict[str, Any]:
+        """Seat watch list edits: ``add`` (watch_course_sections) or ``remove``
+        (unwatch_course_sections).
+        """
+        check_mode_params("seat_watch", "action", action, {
+            "add": {"crns", "department_code", "program_type"},
+            "remove": {"crns", "stale_only", "clear_all"},
+        }, {
+            "crns": crns, "department_code": department_code, "program_type": program_type,
+            "stale_only": stale_only, "clear_all": clear_all,
+        })
+        if action == "add":
+            require_mode_params("seat_watch", "action", action, crns=crns)
+            assert crns is not None
+            return self.watch_course_sections(crns, department_code=department_code, program_type=program_type)
+        return self.unwatch_course_sections(crns=crns, stale_only=bool(stale_only), clear_all=bool(clear_all))
+
+    def seat_watch_status(self, mode: str) -> dict[str, Any]:
+        """Seat watch list: ``list`` (stored state only) or ``check`` (read OBS now)."""
+        check_mode_params("seat_watch_status", "mode", mode, {"list": set(), "check": set()}, {})
+        if mode == "list":
+            return self.list_watched_course_sections()
+        return self.check_watched_course_sections()
 
     def watch_course_sections(
         self,
@@ -781,104 +814,97 @@ class SeatWatchToolsMixin:
 
 SEAT_WATCH_TOOLS: list[dict[str, Any]] = [
     {
-        "name": "watch_course_sections",
-        "title": "Watch Course Sections",
+        "name": "seat_watch",
+        "title": "Seat Watch List",
         "description": (
-            "Add course sections to a local seat watch list by CRN, so a later "
-            "check_watched_course_sections call can report when a full section opens. "
-            "Needs no login. With 'department_code' the CRNs are looked up in that "
-            "department's public OBS schedule. Without it the branch is found from the "
-            "course archive's current-term search index, then confirmed against the live "
-            "schedule; this only works while the archive's current term is the term OBS is "
-            f"serving. At most {MAX_WATCHED_SECTIONS} sections can be watched. The entry "
-            "stores the term, because CRNs are reused across terms. This does not start any "
-            "monitoring: the server cannot run in the background and never notifies anyone. "
-            "Seats are read only when check_watched_course_sections is called."
+            "Edit the local seat watch list; needs no login. add: watch CRNs (with "
+            "'department_code' they are looked up in that department's public schedule, without "
+            "it the branch is found from the archive's current-term index and confirmed live); "
+            f"at most {MAX_WATCHED_SECTIONS} sections, each stored with its term. remove: give "
+            "exactly one of 'crns', 'stale_only' (entries from another term) or 'clear_all'. "
+            "This does not start any monitoring: the server cannot run in the background and "
+            "never notifies anyone. Seats are read only by seat_watch_status(mode='check')."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
+                "action": {"type": "string", "enum": ["add", "remove"]},
                 "crns": {
                     "type": "array",
                     "items": {"type": "string", "pattern": "^[0-9]{4,5}$"},
                     "minItems": 1,
                     "maxItems": 12,
                     "uniqueItems": True,
-                    "description": "CRNs to watch, e.g. ['12469'].",
+                    "description": "CRNs, e.g. ['12469']. Required for add.",
                 },
                 "department_code": {
                     "type": "string",
-                    "description": "Course branch code, e.g. 'BLG'. Omit to discover it from the CRN.",
+                    "description": "add: course branch code, e.g. 'BLG'. Omit to discover it from the CRN.",
                 },
                 "program_type": {
                     "type": "string",
-                    "description": "Program level: LS (default), LU, ÖL or LUİ.",
+                    "description": "add: program level LS (default), LU, ÖL or LUİ.",
                 },
+                "stale_only": {"type": "boolean", "description": "remove: drop entries from a past term."},
+                "clear_all": {"type": "boolean", "description": "remove: drop the whole list."},
             },
-            "required": ["crns"],
+            "required": ["action"],
             "additionalProperties": False,
         },
     },
     {
-        "name": "unwatch_course_sections",
-        "title": "Unwatch Course Sections",
+        "name": "seat_watch_status",
+        "title": "Seat Watch Status",
         "description": (
-            "Remove sections from the local seat watch list. Give exactly one of: 'crns' "
-            "(those sections), 'stale_only' (every entry from a term other than the one OBS "
-            "is serving now), or 'clear_all' (the whole list). Only the local list changes; "
-            "nothing is sent to OBS apart from reading the active term for 'stale_only'."
+            "list: the watched sections with their term and last stored observation, local state "
+            "only (numbers as old as the last check). check: read the public OBS schedule now (one "
+            "request per branch, no login) and report capacity, enrolled, seats free and what "
+            "changed ('opened', 'filled', 'capacity_raised', 'delisted', ...); the first check only "
+            "sets a baseline; 'unknown' is never a free seat, 'not_listed' is not the same as full, "
+            "past-term entries are 'stale_term'. A one-shot check: the server cannot run in the "
+            "background and sends no notifications, so a periodic check must be driven by the user "
+            "or by a scheduled task on the client. When 'freshness.all_from_cache' is true wait "
+            "'retry_after_seconds' instead of calling again in a loop."
         ),
         "inputSchema": {
             "type": "object",
-            "properties": {
-                "crns": {
-                    "type": "array",
-                    "items": {"type": "string", "pattern": "^[0-9]{4,5}$"},
-                    "minItems": 1,
-                    "maxItems": 12,
-                    "uniqueItems": True,
-                },
-                "stale_only": {"type": "boolean", "default": False},
-                "clear_all": {"type": "boolean", "default": False},
-            },
+            "properties": {"mode": {"type": "string", "enum": ["list", "check"]}},
+            "required": ["mode"],
             "additionalProperties": False,
         },
     },
-    {
-        "name": "list_watched_course_sections",
-        "title": "List Watched Course Sections",
-        "description": (
-            "List the sections on the local seat watch list with the term each was added in "
-            "and the last stored observation. Reads only local state, not OBS, so the "
-            "numbers are as old as the last check_watched_course_sections call."
-        ),
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
-    },
-    {
-        "name": "check_watched_course_sections",
-        "title": "Check Watched Course Sections",
-        "description": (
-            "Read the public OBS schedule now for the watched sections (one request per "
-            "branch, no login) and report per section: capacity, enrolled, seats free, and "
-            "what changed since the previous check ('opened', 'filled', 'capacity_raised', "
-            "'delisted', ...). The first check of a section only sets a baseline. Status "
-            "'unknown' means OBS gave no usable numbers (missing values, or the enrolled "
-            "column not populated yet) and is never a free seat; 'not_listed' means the CRN "
-            "is absent from the schedule, which is not the same as full. Entries from a past "
-            "term are reported as 'stale_term' and not compared. This is a one-shot check: "
-            "the server cannot run in the background and sends no notifications, so a "
-            "periodic check must be driven by the user or by a scheduled task on the client. "
-            "Schedule reads are cached for a short time; when 'freshness.all_from_cache' is "
-            "true the numbers were not re-read, so wait 'retry_after_seconds' instead of "
-            "calling again in a loop."
-        ),
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
-    },
 ]
 
-# Tools that write the local watch file. list_watched_course_sections only reads it.
+# Tools that write the local watch file. seat_watch_status(mode='list') only reads
+# it, but mode='check' stores each observation, so the merged tool is stateful.
 SEAT_WATCH_STATEFUL_TOOL_NAMES = frozenset({
-    "watch_course_sections",
-    "unwatch_course_sections",
-    "check_watched_course_sections",
+    "seat_watch",
+    "seat_watch_status",
 })
+
+
+def _publish_seat_watch_schemas() -> None:
+    try:
+        from typing import Annotated, Literal
+
+        from pydantic import Field
+    except ImportError:  # pragma: no cover - pydantic ships with the MCP SDK
+        return
+    from .tool_params import publish_parameter_schema
+
+    publish_parameter_schema(
+        SeatWatchToolsMixin.seat_watch,
+        action=Annotated[Literal["add", "remove"], Field(description="add: watch CRNs; remove: drop entries.")],
+        crns=Annotated[list[str | int] | None, Field(description="CRNs, e.g. ['12469']. Required for add.")],
+        department_code=Annotated[str | None, Field(description="add: branch code, e.g. 'BLG'. Omit to discover it.")],
+        program_type=Annotated[str | None, Field(description="add: LS (default), LU, ÖL or LUİ.")],
+        stale_only=Annotated[bool | None, Field(description="remove: drop entries from a past term.")],
+        clear_all=Annotated[bool | None, Field(description="remove: drop the whole list.")],
+    )
+    publish_parameter_schema(
+        SeatWatchToolsMixin.seat_watch_status,
+        mode=Annotated[Literal["list", "check"], Field(description="list: stored state; check: read OBS now.")],
+    )
+
+
+_publish_seat_watch_schemas()

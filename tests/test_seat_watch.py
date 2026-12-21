@@ -639,10 +639,8 @@ class RegistrationTests(unittest.TestCase):
     NAMES = [tool["name"] for tool in SEAT_WATCH_TOOLS]
 
     def test_tools_are_registered_locally_and_remotely(self) -> None:
-        self.assertEqual(self.NAMES, [
-            "watch_course_sections", "unwatch_course_sections",
-            "list_watched_course_sections", "check_watched_course_sections",
-        ])
+        # watch/unwatch are seat_watch(action=...), list/check are seat_watch_status(mode=...).
+        self.assertEqual(self.NAMES, ["seat_watch", "seat_watch_status"])
         for name in self.NAMES:
             with self.subTest(tool=name):
                 self.assertIn(name, LOCAL_TOOL_NAMES)
@@ -652,10 +650,8 @@ class RegistrationTests(unittest.TestCase):
         self.assertIn("sync_all_courses", REMOTE_TOOL_NAMES)
 
     def test_writers_are_stateful_and_listing_is_read_only(self) -> None:
-        self.assertEqual(
-            SEAT_WATCH_STATEFUL_TOOL_NAMES,
-            {"watch_course_sections", "unwatch_course_sections", "check_watched_course_sections"},
-        )
+        # seat_watch_status carries the writing check mode, so the merged tool is stateful.
+        self.assertEqual(SEAT_WATCH_STATEFUL_TOOL_NAMES, {"seat_watch", "seat_watch_status"})
         self.assertTrue(SEAT_WATCH_STATEFUL_TOOL_NAMES <= STATEFUL_TOOL_NAMES)
 
         class FakeMcp:
@@ -673,13 +669,18 @@ class RegistrationTests(unittest.TestCase):
             self.assertFalse(fake.registered[name].readOnlyHint)
             self.assertFalse(fake.registered[name].idempotentHint)
             self.assertFalse(fake.registered[name].destructiveHint)
-        self.assertTrue(fake.registered["list_watched_course_sections"].readOnlyHint)
+        # Listing stays a pure read: mode="list" never creates or changes the state file.
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"NINOVA_STATE_DIR": tmp}):
+            app = NinovaMcpApp()
+            listed = app.seat_watch_status(mode="list")
+            self.assertEqual(listed, app.list_watched_course_sections())
+            self.assertFalse(app.seat_watch_state_path.exists())
 
     def test_descriptions_state_the_background_limit(self) -> None:
         by_name = {tool["name"]: tool["description"] for tool in SEAT_WATCH_TOOLS}
-        for name in ("watch_course_sections", "check_watched_course_sections"):
+        for name in ("seat_watch", "seat_watch_status"):
             self.assertIn("cannot run in the background", by_name[name])
-        self.assertIn("scheduled task on the client", by_name["check_watched_course_sections"])
+        self.assertIn("scheduled task on the client", by_name["seat_watch_status"])
 
     def test_no_background_machinery(self) -> None:
         import ninova_mcp.seat_watch as module

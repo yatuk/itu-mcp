@@ -8,9 +8,10 @@ from __future__ import annotations
 from typing import Any
 
 from .archive_client import ItuArchiveClient
+from .mode_params import check_mode_params, require_mode_params
 from .obs_client import ObsError, ObsPublicClient
 from .public_client import ItuPublicClient
-from .tool_params import publish_include_raw
+from .tool_params import publish_include_raw, publish_parameter_schema
 
 # Link columns of the OBS course information table. Their cell text is only
 # "... İçin Tıklayınız"; the link is the value.
@@ -120,6 +121,48 @@ class PublicCatalogToolsMixin:
         if bounded_limit != limit:
             result["limit_note"] = f"limit must be between 1 and 50; {limit} was changed to {bounded_limit}."
         return result
+
+    def course_prerequisites(
+        self,
+        mode: str,
+        course_code: str | None = None,
+        direction: str | None = None,
+        max_depth: int | None = None,
+        brans_kodu: str | None = None,
+        ders_no: str | int | None = None,
+    ) -> dict[str, Any]:
+        """Prerequisite tool: ``graph`` (obs_get_course_prerequisites) or ``page``
+        (get_public_course_prerequisites, which also takes a full course_code).
+        """
+        check_mode_params("course_prerequisites", "mode", mode, {
+            "graph": {"course_code", "direction", "max_depth"},
+            "page": {"course_code", "brans_kodu", "ders_no"},
+        }, {
+            "course_code": course_code, "direction": direction, "max_depth": max_depth,
+            "brans_kodu": brans_kodu, "ders_no": ders_no,
+        })
+        if mode == "graph":
+            require_mode_params("course_prerequisites", "mode", mode, course_code=course_code)
+            assert course_code is not None
+            return self.obs_get_course_prerequisites(
+                course_code,
+                direction="prerequisites" if direction is None else direction,
+                max_depth=1 if max_depth is None else max_depth,
+            )
+        if course_code is not None:
+            if brans_kodu is not None or ders_no is not None:
+                raise ValueError(
+                    "course_prerequisites: give course_code or brans_kodu with ders_no, not both."
+                )
+            from .archive import normalize_course_code
+
+            try:
+                brans_kodu, _, ders_no = normalize_course_code(course_code).partition(" ")
+            except ValueError as exc:
+                raise ObsError("A full course code such as BLG 223E is required.") from exc
+        require_mode_params("course_prerequisites", "mode", mode, brans_kodu=brans_kodu, ders_no=ders_no)
+        assert brans_kodu is not None and ders_no is not None
+        return self.get_public_course_prerequisites(brans_kodu, ders_no)
 
     def obs_get_course_prerequisites(
         self,
@@ -505,3 +548,27 @@ class PublicCatalogToolsMixin:
 
 
 publish_include_raw(PublicCatalogToolsMixin, "get_academic_calendar")
+
+try:
+    from typing import Annotated, Literal
+
+    from pydantic import Field
+except ImportError:  # pragma: no cover - pydantic ships with the MCP SDK
+    pass
+else:
+    publish_parameter_schema(
+        PublicCatalogToolsMixin.course_prerequisites,
+        mode=Annotated[Literal["graph", "page"], Field(description=(
+            "graph: prerequisite/postrequisite chain from the OBS catalog; "
+            "page: the rule from the branch prerequisite table."
+        ))],
+        course_code=Annotated[str | None, Field(description=(
+            "Course code, e.g. 'BLG 223E'. Required for graph; page takes it or brans_kodu + ders_no."
+        ))],
+        direction=Annotated[str | None, Field(description=(
+            "graph: 'prerequisites' (default), 'postrequisites' or 'both'."
+        ))],
+        max_depth=Annotated[int | None, Field(description="graph: chain depth 1-10. Default: 1 (direct only).")],
+        brans_kodu=Annotated[str | None, Field(description="page: department code, e.g. 'BLG'.")],
+        ders_no=Annotated[str | int | None, Field(description="page: course number, e.g. '223E' or 4901.")],
+    )

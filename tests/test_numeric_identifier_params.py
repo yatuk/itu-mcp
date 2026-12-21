@@ -57,7 +57,7 @@ class NumericIdentifierParameterTests(unittest.TestCase):
     def test_the_parameter_list_is_not_empty(self) -> None:
         found = {(tool, name) for tool, name, _ in _cases()}
         self.assertIn(("get_public_course_schedule", "crn"), found)
-        self.assertIn(("get_public_course_prerequisites", "ders_no"), found)
+        self.assertIn(("course_prerequisites", "ders_no"), found)
         self.assertGreaterEqual(len(found), 15)
 
     def test_known_outside_entries_still_name_real_parameters(self) -> None:
@@ -106,8 +106,9 @@ class NumericInputIsUsedTests(unittest.TestCase):
         tools = {tool.name: tool for tool in asyncio.run(build_stdio_server(self.app).list_tools())}
         crn = tools["get_public_course_schedule"].inputSchema["properties"]["crn"]
         self.assertEqual({item.get("type") for item in crn["anyOf"]}, {"string", "integer", "null"})
-        ders_no = tools["get_public_course_prerequisites"].inputSchema["properties"]["ders_no"]
-        self.assertEqual({item.get("type") for item in ders_no["anyOf"]}, {"string", "integer"})
+        # Published through course_prerequisites(mode="page"), where ders_no is optional.
+        ders_no = tools["course_prerequisites"].inputSchema["properties"]["ders_no"]
+        self.assertEqual({item.get("type") for item in ders_no["anyOf"]}, {"string", "integer", "null"})
 
 
 if __name__ == "__main__":

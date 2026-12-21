@@ -628,7 +628,7 @@ class ExamScheduleExportTests(unittest.TestCase):
 
 
 class RegistrationTests(unittest.TestCase):
-    NAMES = ["export_course_schedule_ics", "export_exam_schedule_ics"]
+    NAMES = ["export_ics"]
 
     def test_tools_are_registered_on_both_transports_as_read_only(self) -> None:
         self.assertEqual([tool["name"] for tool in CALENDAR_EXPORT_TOOLS], self.NAMES)
@@ -654,8 +654,8 @@ class RegistrationTests(unittest.TestCase):
 
         app, _, _ = make_app()
         server = build_stdio_server(app)
-        raw = asyncio.run(server.call_tool("export_course_schedule_ics", {
-            "crns": ["10002"], "department_codes": ["TST"],
+        raw = asyncio.run(server.call_tool("export_ics", {
+            "kind": "course", "crns": ["10002"], "department_codes": ["TST"],
             "term_start": TERM_START, "term_end": TERM_END,
         }))
         blocks = raw[0] if isinstance(raw, tuple) else raw

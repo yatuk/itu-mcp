@@ -159,7 +159,7 @@ class SirsiCatalogTests(unittest.TestCase):
         app.library.search.assert_called_once_with("example", search_type="keyword", limit=12, offset=24)
         definitions = {tool["name"]: tool for tool in TOOLS}
         self.assertIn("offset", definitions["library_search"]["inputSchema"]["properties"])
-        self.assertIn("SD_ILS", definitions["library_get_item"]["inputSchema"]["properties"]["record_id"]["pattern"])
+        self.assertIn("SD_ILS", definitions["library_item"]["inputSchema"]["properties"]["record_id"]["pattern"])
 
 
 if __name__ == "__main__":

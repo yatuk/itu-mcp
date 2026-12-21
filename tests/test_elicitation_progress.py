@@ -421,7 +421,7 @@ class UploadElicitationTests(InteractionTestCase):
 
 class PublicSchemaTests(InteractionTestCase):
     def test_write_tool_schemas_are_the_method_signatures(self) -> None:
-        server = make_server(NinovaMcpApp(), [DRAFT, UPLOAD, "obs_get_course_prerequisites", "sync_all_courses"])
+        server = make_server(NinovaMcpApp(), [DRAFT, UPLOAD, "course_prerequisites", "sync_all_courses"])
 
         async def listed() -> dict[str, types.Tool]:
             async with create_connected_server_and_client_session(server) as session:
@@ -473,8 +473,8 @@ class ProgressTests(InteractionTestCase):
                 patch.object(public, "get_branch_prerequisites", side_effect=read_branch), \
                 patch.object(public, "resolve_course_code", return_value={"code": "BLG 102E"}):
             outcome = call(
-                make_server(app, ["obs_get_course_prerequisites"]), "obs_get_course_prerequisites",
-                {"course_code": "BLG 102E", "direction": "postrequisites"},
+                make_server(app, ["course_prerequisites"]), "course_prerequisites",
+                {"mode": "graph", "course_code": "BLG 102E", "direction": "postrequisites"},
                 want_progress=True, on_progress=first_arrived.set,
             )
         self.assertFalse(outcome.is_error)
@@ -555,7 +555,7 @@ class ProgressTests(InteractionTestCase):
                 patch.object(public, "resolve_course_code", return_value={"code": "BLG 102E"}):
             arguments = {"course_code": "BLG 102E", "direction": "postrequisites"}
             # A client that sent no progress token.
-            outcome = call(make_server(app, ["obs_get_course_prerequisites"]), "obs_get_course_prerequisites", arguments)
+            outcome = call(make_server(app, ["course_prerequisites"]), "course_prerequisites", {"mode": "graph", **arguments})
             self.assertFalse(outcome.is_error)
             self.assertEqual(outcome.progress, [])
             # A plain method call with no MCP request at all.

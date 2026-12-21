@@ -223,14 +223,14 @@ class TargetToolTests(unittest.TestCase):
         return server
 
     def test_simulation_tool_takes_a_target(self) -> None:
-        server = self.server("obs_simulate_cumulative_gpa")
-        _, structured = asyncio.run(server.call_tool("obs_simulate_cumulative_gpa", {"target_gpa": 2.5}))
-        self.assertEqual(structured["target"]["minimum_uniform_grade"], "CB+")
+        server = self.server("gpa")
+        _, wrapped = asyncio.run(server.call_tool("gpa", {"mode": "simulate", "target_gpa": 2.5}))
+        self.assertEqual(wrapped["result"]["target"]["minimum_uniform_grade"], "CB+")
         schema = asyncio.run(server.list_tools())[0].inputSchema["properties"]["target_gpa"]
         self.assertEqual({option["type"] for option in schema["anyOf"]}, {"number", "null"})
         self.assertIn("e.g.", schema["description"])
         with self.assertRaises(ToolError):
-            asyncio.run(server.call_tool("obs_simulate_cumulative_gpa", {"target_gpa": 5}))
+            asyncio.run(server.call_tool("gpa", {"mode": "simulate", "target_gpa": 5}))
 
     def test_bad_target_is_rejected_before_obs_is_contacted(self) -> None:
         with self.assertRaises(ValueError):
@@ -239,10 +239,10 @@ class TargetToolTests(unittest.TestCase):
             mock.assert_not_called()
 
     def test_target_tool_publishes_typed_described_parameters(self) -> None:
-        server = self.server("calculate_target_gpa")
+        server = self.server("gpa")
         tool = asyncio.run(server.list_tools())[0]
         schema = tool.inputSchema
-        declared = next(item for item in TOOLS if item["name"] == "calculate_target_gpa")
+        declared = next(item for item in TOOLS if item["name"] == "gpa")
         self.assertEqual(set(schema["properties"]), set(declared["inputSchema"]["properties"]))
         self.assertEqual(set(schema["required"]), set(declared["inputSchema"]["required"]))
         for name, item in schema["properties"].items():
@@ -253,22 +253,23 @@ class TargetToolTests(unittest.TestCase):
         retake = schema["$defs"]["Retake"]
         self.assertEqual(set(retake["required"]), {"credit", "old_grade"})
         self.assertFalse(retake["additionalProperties"])
-        self.assertIn("obs_simulate_cumulative_gpa", declared["description"])
-        simulation = next(item for item in TOOLS if item["name"] == "obs_simulate_cumulative_gpa")
-        self.assertIn("target_gpa", simulation["description"])
+        # Target and simulation are modes of the same gpa tool; the target mode still
+        # routes a logged-in student to the simulation with target_gpa.
+        self.assertIn("prefer simulate with target_gpa", declared["description"])
+        self.assertIn("target_gpa", declared["description"])
 
     def test_target_tool_call_through_the_sdk(self) -> None:
-        server = self.server("calculate_target_gpa")
-        arguments = {"current_gpa": 1.89, "current_credits": 101, "target_gpa": 2.4, "future_credits": 18}
-        _, wrapped = asyncio.run(server.call_tool("calculate_target_gpa", arguments))
+        server = self.server("gpa")
+        arguments = {"mode": "target", "current_gpa": 1.89, "current_credits": 101, "target_gpa": 2.4, "future_credits": 18}
+        _, wrapped = asyncio.run(server.call_tool("gpa", arguments))
         plain = wrapped["result"]
         self.assertFalse(plain["feasible_on_4_scale"])
         self.assertIn("assumption", plain)
-        _, informed = asyncio.run(server.call_tool("calculate_target_gpa", {**arguments, "retakes": RETAKES}))
+        _, informed = asyncio.run(server.call_tool("gpa", {**arguments, "retakes": RETAKES}))
         self.assertTrue(informed["result"]["feasible_on_4_scale"])
         for bad in ({"retakes": [{"credit": 3}]}, {"retakes": [{"credit": 3, "old_grade": "FF", "x": 1}]}):
             with self.subTest(bad=bad), self.assertRaises(ToolError):
-                asyncio.run(server.call_tool("calculate_target_gpa", {**arguments, **bad}))
+                asyncio.run(server.call_tool("gpa", {**arguments, **bad}))
         for mock in self.mocks.values():
             mock.assert_not_called()
 
