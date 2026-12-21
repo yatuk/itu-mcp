@@ -1,7 +1,7 @@
 """Named tool groups ("toolsets") that can be switched on and off.
 
 Each tool's name, description and schema is sent to the model, so the server
-publishes only the everyday groups unless asked for more (``DEFAULT_TOOLSETS``).
+publishes a default selection unless asked for more (``DEFAULT_TOOLSETS``).
 Clients with a hard tool limit (Cursor, Windsurf, VS Code) need this; clients
 that load tools on demand (Claude Code's tool search) can take ``all``.
 
@@ -31,8 +31,11 @@ DENY_ENV = "NINOVA_DISABLED_TOOLSETS"
 CORE_TOOLSET = "core"
 ALL_ALIAS = "all"
 DEFAULT_ALIAS = "default"
-# On when NINOVA_TOOLSETS is not set: the groups a student uses every day.
-DEFAULT_TOOLSETS = ("core", "ninova", "files", "obs", "mail", "planning", "moodle")
+# On when NINOVA_TOOLSETS is not set. Keep it under Windsurf's limit of 100 tools.
+DEFAULT_TOOLSETS = (
+    "core", "ninova", "files", "obs", "mail", "planning", "moodle",
+    "registration", "portal", "public", "campus", "itu_sites", "hocametre",
+)
 
 
 class ToolsetError(RuntimeError):

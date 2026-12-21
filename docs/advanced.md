@@ -113,31 +113,32 @@ only the groups you need. Each tool belongs to exactly one group:
 | Toolset | Tools | What it covers |
 |---|---|---|
 | `core` | 6 | Always on: `auth_status`, `refresh_session`, `get_digest`, `get_week_overview`, `list_toolsets`, `enable_toolset` |
-| `ninova` | 20 | Ninova courses: dashboard, announcements, files, assignments, grades, upload, change tracking and deadlines |
-| `files` | 6 | Read, crawl and download Ninova pages and files, text extraction, snapshots |
-| `obs` | 14 | OBS student record: profile, grades, schedule, attendance, transcript |
-| `registration` | 5 | OBS registration status, draft, elective groups, plan check |
-| `portal` | 6 | Needs login: campus card, cafeteria menu, notifications, help tickets, cloud and mail quota |
-| `planning` | 9 | GPA, relative grade, conflicts, degree plan, eligibility |
-| `public` | 14 | Public OBS catalog: course search, schedules, prerequisites, exams, calendar, seat watch, calendar export |
-| `campus` | 5 | No login: shuttle, directory, buildings, sports hours, announcements |
-| `itu_sites` | 6 | No login: İTÜ Akademi staff profiles, part-time student jobs (yarizamanli) |
-| `library` | 7 | Catalog search, availability, account, loans |
-| `archive` | 15 | Course archive: history, instructors, fill rates, grade distribution |
-| `kovan` | 11 | İTÜ Kovan file cloud: list, search, read, download, quota, shares; upload, folders, move, delete and public links (writes on by default, `NINOVA_KOVAN_WRITES=0` switches them off) |
-| `mail` | 5 | Read-only ITU Mail |
+| `ninova` | 10 | Ninova courses: dashboard, announcements, files, assignments, grades, upload, change tracking and deadlines |
+| `files` | 5 | Read, crawl and download Ninova pages and files, text extraction, snapshots |
+| `obs` | 13 | OBS student record: profile, grades, schedule, attendance, transcript |
+| `registration` | 8 | OBS registration status, draft, elective groups, plan check |
+| `portal` | 2 | Needs login: campus card, cafeteria menu, notifications, help tickets, cloud and mail quota |
+| `planning` | 8 | GPA, relative grade, conflicts, degree plan, eligibility |
+| `public` | 11 | Public OBS catalog: course search, schedules, prerequisites, exams, calendar, seat watch, calendar export |
+| `campus` | 3 | No login: shuttle, directory, buildings, sports hours, announcements |
+| `itu_sites` | 2 | No login: İTÜ Akademi staff profiles, part-time student jobs (yarizamanli) |
+| `library` | 8 | Catalog search, availability, account, loans |
+| `archive` | 4 | Course archive: history, instructors, fill rates, grade distribution |
+| `kovan` | 9 | İTÜ Kovan file cloud: list, search, read, download, quota, shares; upload, folders, move, delete and public links (writes on by default, `NINOVA_KOVAN_WRITES=0` switches them off) |
+| `mail` | 9 | Read-only ITU Mail |
 | `calendar` | 3 | Write exams, quizzes and deadlines into a CalDAV calendar (İTÜ webmail, iPhone) |
 
 ```bash
 export NINOVA_TOOLSETS="all"                     # every group
-export NINOVA_TOOLSETS="default,kovan,archive"   # the everyday groups plus two
+export NINOVA_TOOLSETS="default,kovan,archive"   # the default groups plus two
 export NINOVA_TOOLSETS="ninova,obs,archive"      # publish only these groups
 export NINOVA_DISABLED_TOOLSETS="library,mail"   # or: switch these off
 ```
 
-- With neither variable set, the local server publishes the everyday groups only: `core`
+- With neither variable set, the local server publishes 86 tools: `core`
   (diagnostics, `get_digest`, `get_week_overview`), `ninova`, `files`, `obs`, `mail`,
-  `planning` and `moodle`. Each tool's schema is sent to the model, and clients with a hard
+  `planning`, `moodle`, `registration`, `portal`, `public`, `campus`, `itu_sites` and
+  `hocametre`. Off by default: `archive`, `library`, `kovan`, `calendar`, `ceremony`. Each tool's schema is sent to the model, and clients with a hard
   tool limit (VS Code Copilot 128, Windsurf 100, Cursor less) work better with fewer tools.
   `all` and `default` can be combined with group names. Earlier versions published every
   group; set `NINOVA_TOOLSETS=all` for that.

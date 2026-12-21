@@ -132,6 +132,8 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(filter_tool_names(LOCAL_TOOL_NAMES, blank), everyday)
         self.assertNotIn("kovan", enabled_toolsets({}))
         self.assertNotIn("archive", enabled_toolsets({}))
+        for name in ("registration", "portal", "public", "campus", "itu_sites", "hocametre"):
+            self.assertIn(name, enabled_toolsets({}))
 
     def test_all_and_default_aliases(self) -> None:
         self.assertEqual(filter_tool_names(LOCAL_TOOL_NAMES, {"NINOVA_TOOLSETS": "all"}), LOCAL_TOOL_NAMES)

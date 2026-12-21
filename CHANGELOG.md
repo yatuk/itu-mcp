@@ -1,5 +1,14 @@
 # Changelog
 
+## Yayınlanmamış
+
+### İyileştirmeler
+
+- Altı araç grubu daha varsayılan olarak açık: `public` (ders arama, program, önkoşul, sınav takvimi, kontenjan),
+  `hocametre`, `portal` (yemekhane, kampüs kartı, burs, yurt, staj), `registration` (kayıt durumu ve taslak),
+  `campus` ve `itu_sites`. Varsayılan araç sayısı 86. Gerçek ders kaydı yine kapalı. Kapalı kalanlar: `archive`,
+  `library`, `kovan`, `calendar`, `ceremony`. Daha az araç istersen `NINOVA_DISABLED_TOOLSETS` ile kapat
+
 ## v2.0.0
 
 ### Kırıcı değişiklik

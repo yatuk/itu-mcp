@@ -188,11 +188,12 @@ Genel bakış için dört araç var. Hangisini ne zaman kullanacağın:
 | Ninova ana sayfası | `get_dashboard`: yalnızca Ninova'nın kendi özeti |
 
 
-Varsayılan olarak yalnızca günlük gruplar açık: `ninova`, `files`, `obs`, `mail`, `planning`, `moodle` ve özet araçları. Az araç, asistanın doğru aracı seçmesini kolaylaştırıyor; Cursor, Windsurf ve VS Code'un araç sınırı da aşılmıyor. Diğer grupları (`kovan`, `archive`, `library`, `public`, `campus`, `portal`, `registration`, `ceremony`, `hocametre`, `itu_sites`, `calendar`) istediğinde aç:
+Çoğu araç grubu açık gelir (86 araç). Kapalı gelenler: `archive` (geçmiş dönemler), `library`, `kovan`, `calendar` ve `ceremony` (mezuniyet töreni). Bunları istediğinde aç, kullanmadığın grupları da kapat:
 
 ```bash
 NINOVA_TOOLSETS=all                  # hepsi
-NINOVA_TOOLSETS=default,kovan        # günlük gruplar ve Kovan
+NINOVA_TOOLSETS=default,kovan        # açık gelenler ve Kovan
+NINOVA_DISABLED_TOOLSETS=campus,portal  # bunları kapat
 ```
 
 `itu-mcp setup`, Claude Code'u `all` ile kurar; Claude Code araç tanımlarını yalnızca gerektiğinde yüklüyor.
