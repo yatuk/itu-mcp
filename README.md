@@ -8,7 +8,7 @@
   Bir İTÜ öğrencisi tarafından, İTÜ öğrencileri için.</p>
 
   <p>
-    <a href="https://pypi.org/project/itu-mcp/"><img src="https://img.shields.io/pypi/v/itu-mcp?style=flat-square&label=s%C3%BCr%C3%BCm&color=0a5fb4" alt="PyPI sürümü" /></a>
+    <a href="https://pypi.org/project/itu-mcp/"><img src="https://img.shields.io/pypi/v/itu-mcp?style=flat-square&label=s%C3%BCr%C3%BCm&color=0a5fb4&cacheSeconds=3600" alt="PyPI sürümü" /></a>
     <a href="https://github.com/yatuk/itu-mcp/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/yatuk/itu-mcp/tests.yml?branch=main&style=flat-square&label=testler" alt="Test durumu" /></a>
     <a href="https://pypi.org/project/itu-mcp/"><img src="https://img.shields.io/pypi/pyversions/itu-mcp?style=flat-square&label=python" alt="Desteklenen Python sürümleri" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/github/license/yatuk/itu-mcp?style=flat-square&label=lisans" alt="Lisans: MIT" /></a>
