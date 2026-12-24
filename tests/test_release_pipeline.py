@@ -168,5 +168,19 @@ class BundleRuntimeTests(unittest.TestCase):
         self.assertNotIn("fully_trusted", source)
 
 
+class ReadmeVersionBadgeTests(unittest.TestCase):
+    """The README states the version itself: a badge read from PyPI is cached by
+    GitHub for hours and showed the previous release after every release."""
+
+    def test_badge_names_the_version_in_pyproject(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        version = re.search(r'^version = "([^"]+)"', (root / "pyproject.toml").read_text(encoding="utf-8"), re.M)[1]
+        readme = (root / "README.md").read_text(encoding="utf-8")
+        badge = re.search(r"img\.shields\.io/badge/s%C3%BCr%C3%BCm-v([0-9][^-]*)-", readme)
+        self.assertIsNotNone(badge, "README has no static version badge")
+        self.assertEqual(badge[1], version, "Update the version in the README badge together with pyproject.toml")
+        self.assertIn(f'alt="Sürüm {version}"', readme)
+
+
 if __name__ == "__main__":
     unittest.main()
