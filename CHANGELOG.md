@@ -1,6 +1,6 @@
 # Changelog
 
-## Yayınlanmamış
+## v2.3.0
 
 ### İyileştirmeler
 
