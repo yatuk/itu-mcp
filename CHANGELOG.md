@@ -1,5 +1,14 @@
 # Changelog
 
+## Yayınlanmamış
+
+### İyileştirmeler
+
+- Onay penceresi destekliyorum deyip pencereyi göstermeyen istemciler (Antigravity CLI `agy` 1.6.2) için
+  `NINOVA_DISABLE_ELICITATION=1`: yazmalar önizleme ve onay koduyla yapılıyor. Varsayılan kapalı, proje
+  klasöründeki `.env` açamıyor, `NINOVA_REQUIRE_ELICITATION=1` ile birlikte verilirse yazma reddediliyor.
+  Riskleri `docs/security.md` içinde ([#16](https://github.com/yatuk/itu-mcp/pull/16), @AzrielTheHellrazor)
+
 ## v2.2.0
 
 ### Düzeltmeler

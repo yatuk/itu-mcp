@@ -351,6 +351,17 @@ client shows it, and the model cannot answer it.
   it, in any letter case. Any other non-empty value is an error and no write goes
   through, so a typo cannot leave the weaker fallback on unnoticed. With it set, a
   direct Python call of the two methods outside an MCP request is refused as well.
+- `NINOVA_DISABLE_ELICITATION=1` goes the other way: the server does not ask, even when
+  the client declared elicitation, and the arguments alone gate the write
+  (`confirmation.method = "argument_only"`). It exists for clients that declare the
+  capability but answer `cancel` without showing anything (Antigravity CLI `agy` 1.6.2),
+  where no write could go through otherwise. With it set, a prompt-injected model can
+  complete a write on its own whenever the client also approves tool calls without asking,
+  as `agy` does with `toolPermission: "always-proceed"`. Set it only for such a client, keep
+  that client's own approval prompt on for the write tools, and prefer `mail_save_draft`
+  over `mail_send` there. It is off by default, an auto-discovered `.env` cannot set it,
+  an unrecognised value stops every write, and `NINOVA_REQUIRE_ELICITATION=1` wins when
+  both are set.
 - Limits: the server can only see what the client declares. A client that declares
   elicitation and then answers the question itself, without showing it, defeats this
   check; the protocol gives the server no way to detect that. Whether a given client
