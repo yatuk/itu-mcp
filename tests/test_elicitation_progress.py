@@ -134,6 +134,7 @@ class InteractionTestCase(unittest.TestCase):
         }
         stack.enter_context(patch.dict(os.environ, environment))
         os.environ.pop(interaction.REQUIRE_ELICITATION_ENV, None)
+        os.environ.pop(interaction.DISABLE_ELICITATION_ENV, None)
         os.environ.pop("NINOVA_ALLOW_UPLOADS", None)
         stack.enter_context(patch("ninova_mcp.server.load_ninova_env"))
         stack.enter_context(patch(
@@ -258,6 +259,35 @@ class DraftElicitationTests(InteractionTestCase):
         os.environ[interaction.REQUIRE_ELICITATION_ENV] = "true"
         outcome = call(self.server, DRAFT, self.arguments)
         self.assertEqual(outcome.data["status"], "elicitation_required")
+        self.assertEqual(self.obs.posts, [])
+
+    def test_disable_variable_skips_dialog_and_uses_argument_only(self) -> None:
+        os.environ[interaction.DISABLE_ELICITATION_ENV] = "1"
+        outcome = call(self.server, DRAFT, self.arguments, answer=cancel)
+        self.assertEqual(outcome.data["status"], "saved")
+        self.assertEqual(outcome.prompts, [])
+        self.assertEqual(outcome.data["confirmation"]["method"], "argument_only")
+        self.assertIs(outcome.data["confirmation"]["elicitation_supported"], True)
+        self.assertIn(interaction.DISABLE_ELICITATION_ENV, outcome.data["confirmation"]["note"])
+        self.assertEqual(self.obs.posts, [["10001", "10002"]])
+
+    def test_require_variable_wins_when_both_require_and_disable_are_set(self) -> None:
+        os.environ[interaction.REQUIRE_ELICITATION_ENV] = "1"
+        os.environ[interaction.DISABLE_ELICITATION_ENV] = "1"
+        outcome = call(self.server, DRAFT, self.arguments, answer=accept)
+        self.assertEqual(outcome.data["status"], "elicitation_required")
+        self.assertEqual(outcome.prompts, [])
+        self.assertEqual(self.obs.posts, [])
+
+    def test_unrecognised_disable_value_fails_clearly_and_sends_nothing(self) -> None:
+        from ninova_mcp.operator_settings import OperatorSettingError
+
+        os.environ[interaction.DISABLE_ELICITATION_ENV] = "maybe"
+        with self.assertRaisesRegex(OperatorSettingError, interaction.DISABLE_ELICITATION_ENV):
+            interaction.elicitation_disabled()
+        outcome = call(self.server, DRAFT, self.arguments, answer=accept)
+        self.assertTrue(outcome.is_error)
+        self.assertIn(interaction.DISABLE_ELICITATION_ENV, outcome.text)
         self.assertEqual(self.obs.posts, [])
 
     def test_unrecognised_require_value_fails_clearly_and_sends_nothing(self) -> None:

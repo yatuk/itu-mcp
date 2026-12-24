@@ -498,6 +498,11 @@ MCP client itself, just before anything is sent. This is in addition to `confirm
 - `NINOVA_REQUIRE_ELICITATION=1` (also `true`, `yes`, `on`): clients without elicitation
   are refused with `status: elicitation_required`. Default is off. An unrecognised
   value is an error and no write goes through.
+- `NINOVA_DISABLE_ELICITATION=1` (also `true`, `yes`, `on`): explicit opt-in to skip MCP
+  elicitation and fall back to `confirmation.method = "argument_only"` on CLI clients that
+  declare form elicitation without rendering a prompt (for example Antigravity CLI
+  `agy` 1.6.2). Blocked from auto-discovered `.env` files, default off, and never overrides
+  `NINOVA_REQUIRE_ELICITATION=1` (when both are set, writes are refused).
 
 Other tool calls on the same server wait while a dialog is open, because tool calls are
 handled one at a time.

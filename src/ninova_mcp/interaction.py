@@ -18,6 +18,7 @@ from .operator_settings import env_flag
 ProgressCallback = Callable[[float, "float | None", "str | None"], None]
 
 REQUIRE_ELICITATION_ENV = "NINOVA_REQUIRE_ELICITATION"
+DISABLE_ELICITATION_ENV = "NINOVA_DISABLE_ELICITATION"
 
 # Tools that the transport runs in a worker thread with an interaction bound:
 # the account writes (confirmation) and the slow multi-request tools
@@ -88,6 +89,16 @@ def elicitation_required() -> bool:
     return env_flag(REQUIRE_ELICITATION_ENV)
 
 
+def elicitation_disabled() -> bool:
+    """The operator's opt-in to skip MCP elicitation on clients that declare it
+    without rendering a dialog (for example some CLI clients).
+
+    Never overrides ``NINOVA_REQUIRE_ELICITATION``; when both are enabled,
+    writes are refused.
+    """
+    return env_flag(DISABLE_ELICITATION_ENV)
+
+
 # -- confirmation -----------------------------------------------------------
 
 _REFUSAL_NOTES = {
@@ -121,8 +132,9 @@ def confirm_write(message: str) -> dict[str, Any] | None:
     # Read first, so a mistyped setting stops every write instead of only the
     # ones that reach the fallback below.
     required = elicitation_required()
+    disabled = elicitation_disabled()
     interaction = current()
-    if interaction is not None and interaction.elicitation_supported and interaction.ask is not None:
+    if not disabled and interaction is not None and interaction.elicitation_supported and interaction.ask is not None:
         try:
             action = interaction.ask(message)
         except Exception:
@@ -142,13 +154,21 @@ def confirm_write(message: str) -> dict[str, Any] | None:
     if required:
         return {
             "proceed": False, "status": "elicitation_required", "method": "none",
-            "elicitation_supported": False, "user_action": None,
+            "elicitation_supported": False if interaction is None else interaction.elicitation_supported,
+            "user_action": None,
             "note": _REFUSAL_NOTES["elicitation_required"],
         }
     if interaction is None:
         # Direct Python call with no MCP request: the argument guards are the
         # whole contract, exactly as before.
         return None
+    if disabled and interaction.elicitation_supported:
+        return {
+            "proceed": True, "method": "argument_only", "elicitation_supported": True,
+            "user_action": None,
+            "note": f"Confirmed by the confirm argument only: {DISABLE_ELICITATION_ENV} is set, "
+                    "so the server skipped MCP elicitation.",
+        }
     return {
         "proceed": True, "method": "argument_only", "elicitation_supported": False,
         "user_action": None,
