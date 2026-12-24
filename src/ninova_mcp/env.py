@@ -124,9 +124,10 @@ AUTO_ENV_BLOCKED_KEYS: frozenset[str] = frozenset(
         # Which other file is read.
         "NINOVA_ENV_FILE",
         "NINOVA_ATTENDANCE_RULES",
-        # Account writes.
+        # Account writes and confirmation policy.
         "NINOVA_OBS_REGISTRATION_WRITES",
         "NINOVA_OBS_REGISTRATION_SUBMIT",
+        "NINOVA_DISABLE_ELICITATION",
         # Signing in to a licensed third-party platform with the library account.
         "NINOVA_PROQUEST_ENABLE",
         "NINOVA_PROQUEST_DAILY_SEARCHES",
