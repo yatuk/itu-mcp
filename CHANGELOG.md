@@ -1,5 +1,14 @@
 # Changelog
 
+## Yayınlanmamış
+
+### Düzeltmeler
+
+- `get_digest` duyurunun ilk satırlarından sonrasında yapılan düzenlemeleri görmüyordu: Ninova'nın duyuru listesi
+  yalnızca başını gösteriyor. Artık Ninova'nın attığı "duyuruyu düzenledi" maili de okunuyor, duyurunun tam metni
+  açılıp bir önceki düzenlemedeki metinle karşılaştırılıyor. İlk seferde fark gösterilemiyor, sonraki
+  düzenlemelerde değişen satırlar geliyor. `mail` grubu açıkken çalışır
+
 ## v2.3.0
 
 ### İyileştirmeler

@@ -387,8 +387,12 @@ own routes such as `/Sinif/<id>.<id>/Notlar`, `/MesajPanosu`, `/Yoklama`, and
 - `get_digest(since, days, refresh, include_mail, include_past_terms)`: one call instead of about
   18. `changes` comes first and lists what changed since the previous digest: new grades (Ninova,
   OBS letter and midterm, physics pool), new and edited announcements (Ninova and Moodle, edits
-  with a capped added/removed line diff; Ninova shows no edit date on announcements, so an edit
-  is found only by comparing the text with the previous digest), changed deadlines (`previous_due` -> `due`), newly
+  with a capped added/removed line diff; Ninova shows no edit date on announcements and its list
+  page shows only an announcement's first lines, so an edit is found by comparing that text with
+  the previous digest and, for edits further down, by the notification mail Ninova sends
+  ("... başlıklı duyuruyu düzenledi"): the announcement is then read in full and diffed with the
+  full text stored at its previous edit; the first time, the result has a `note` and no diff.
+  This needs the `mail` group), changed deadlines (`previous_due` -> `due`), newly
   entered attendance, new assignments and new Turnitin digital receipts (from mail headers only).
   The current summary follows. Each source is read on its own; `sources` gives `ok`, `partial`,
   `error`, `skipped` (no registered FIZ course, so the physics pool is not read) or

@@ -240,7 +240,7 @@ class DigestChangeTests(DigestCase):
         days: list[str] = []
 
         def search(client, **kwargs):
-            if kwargs.get("sender") != "turnitin":
+            if kwargs.get("sender") is None:  # the mail source; Turnitin and Ninova search by sender
                 days.append(kwargs["since"])
                 if self.mail_fails:
                     raise RuntimeError("Synthetic mail outage")
@@ -259,6 +259,57 @@ class DigestChangeTests(DigestCase):
         at("2030-12-08T09:00:00+00:00", fails=False)
         at("2030-12-09T09:00:00+00:00", fails=False)
         self.assertEqual(days[1:], ["2030-12-01", "2030-12-01", "2030-12-08"])
+
+    def test_an_edit_ninova_mailed_about_is_read_in_full_and_diffed(self) -> None:
+        url = COURSE["url"] + "/Duyuru/1"
+        bodies = ["Proje 2 teslimi 17 Aralık. Gruplar ikişer kişi.", "Proje 2 teslimi 17 Aralık. Gruplar ikişer kişi. Rapor en fazla 5 sayfa."]
+        self.app._merge_announcement_detail = lambda item: {**item, "body_text": bodies[0]}
+        notices: list[dict] = []
+
+        def search(client, **kwargs):
+            if kwargs.get("sender") == digest.NINOVA_SENDER:
+                return {"messages": list(notices), "matched_count": len(notices), "returned_count": len(notices)}
+            return {"messages": [], "matched_count": 0, "returned_count": 0}
+
+        def run() -> dict:
+            with patch("ninova_mcp.mail_search.search", side_effect=search):
+                return digest.build_digest(self.app)
+
+        def notice(uid: str) -> dict:
+            return {
+                "uid": uid, "mailbox": "INBOX", "message_id": f"<{uid}@ninova>", "date_iso": "2030-12-05T09:11:00+03:00",
+                "from": "İTÜ/Ninova e-Öğrenim Sistemi <noreply@itu.edu.tr>",
+                "subject": "Ayşe Hoca, ZZT 101 dersindeki 'Proje duyurusu' başlıklı duyuruyu düzenledi.",
+            }
+
+        run()
+        # The list page still shows the same opening lines, so only the mail tells.
+        notices.append(notice("1"))
+        first = run()
+        edit = first["changes"]["edited_announcements"]
+        self.assertEqual([(item["source"], item["url"], item["edited_by"]) for item in edit], [("ninova_mail", url, "Ayşe Hoca")])
+        self.assertIn("No full text was stored before", edit[0]["note"])
+        self.assertIn("1 düzenlenen duyuru", first["changes"]["headline"])
+        # The same mail is not reported again.
+        self.assertEqual(run()["changes"]["edited_announcements"], [])
+        # The next edit is diffed against the full text stored this time.
+        self.app._merge_announcement_detail = lambda item: {**item, "body_text": bodies[1]}
+        notices.append(notice("2"))
+        second = run()["changes"]["edited_announcements"]
+        self.assertEqual(second[0]["diff"]["added"], ["Rapor en fazla 5 sayfa."])
+        self.assertNotIn("full_text", second[0])
+
+    def test_only_ninova_edit_subjects_count(self) -> None:
+        base = {"from": "İTÜ/Ninova e-Öğrenim Sistemi <noreply@itu.edu.tr>", "date_iso": "2030-12-05T09:11:00+03:00"}
+        self.assertEqual(
+            digest.ninova_edit_notice({**base, "subject": "Çağla Tokyay, ING 201 dersindeki 'REMINDER-Final Class Rescheduled to Monday, 28 December' başlıklı duyuruyu düzenledi."}),
+            {"course_code": "ING 201", "title": "REMINDER-Final Class Rescheduled to Monday, 28 December",
+             "edited_by": "Çağla Tokyay", "edited_at": "2030-12-05T09:11:00+03:00"},
+        )
+        for subject in ("Mehmet Ali Sarıkaya, CEN 336E dersindeki 'Project3' başlıklı ödevi düzenledi.", "Merhaba"):
+            self.assertIsNone(digest.ninova_edit_notice({**base, "subject": subject}))
+        fake = {"from": "someone@example.com", "subject": "X, ZZT 101 dersindeki 'Proje' başlıklı duyuruyu düzenledi."}
+        self.assertIsNone(digest.ninova_edit_notice(fake))
 
     def test_mail_switch_is_respected(self) -> None:
         with patch.dict(os.environ, {"NINOVA_DISABLED_TOOLSETS": "mail"}), patch("ninova_mcp.mail_search.search") as search:

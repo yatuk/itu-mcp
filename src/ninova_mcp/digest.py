@@ -9,7 +9,10 @@ A compact snapshot of what was read is stored in the state directory
 (``digest-state.json``, owner-only through ``private_io``). The next digest
 compares against it: new grades, new and edited announcements, moved
 deadlines, newly entered attendance, new assignments and new Turnitin
-receipts. A source that fails keeps its previous snapshot entries, so a
+receipts. Ninova's list page shows only the start of an announcement, so an
+edit further down is found through the notification mail Ninova sends
+("... başlıklı duyuruyu düzenledi"): the announcement is then read in full and
+compared with the full text stored last time. A source that fails keeps its previous snapshot entries, so a
 failure is never reported as everything disappearing, and a source read for
 the first time only sets its baseline. The time a source was last read in full
 is stored per source, so what arrived while it was failing still shows up in
@@ -42,11 +45,17 @@ MAX_LIST = 30
 MAX_DIFF_LINES = 10
 MAX_DIFF_LINE_CHARS = 240
 MAX_STORED_TEXT = 4000
-CATEGORIES = ("announcements", "assignments", "grades", "attendance", "turnitin")
+CATEGORIES = ("announcements", "assignments", "grades", "attendance", "turnitin", "ninova_mail")
+NINOVA_MAIL_LIMIT = 40
+NINOVA_SENDER = "noreply@itu.edu.tr"
 TURKIYE = timezone(timedelta(hours=3))
 
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
 _TURNITIN_RE = re.compile(r"turnitin", re.IGNORECASE)
+# "Çağla Tokyay, ING 201 dersindeki 'REMINDER-...' başlıklı duyuruyu düzenledi."
+_NINOVA_EDIT_RE = re.compile(
+    r"^\s*(?P<who>[^,]+), (?P<code>.+?) dersindeki ['‘’\"](?P<title>.+)['‘’\"] başlıklı duyuruyu düzenledi\.?\s*$"
+)
 _RECEIPT_RE = re.compile(
     r"digital\s+receipt|dijital\s+makbuz|submission\s+(?:receipt|confirmation)|"
     r"g[öo]nderi(?:m)?\s+(?:onay|makbuz)\w*|teslim\s+(?:onay|makbuz)\w*",
@@ -109,6 +118,23 @@ def turnitin_receipt(message: dict[str, Any]) -> dict[str, Any] | None:
         "uid": message.get("uid"),
         "mailbox": message.get("mailbox"),
     }
+
+
+def ninova_edit_notice(message: dict[str, Any]) -> dict[str, Any] | None:
+    """An announcement edit read from a Ninova notification mail's subject, or ``None``."""
+    if NINOVA_SENDER not in str(message.get("from") or "").lower():
+        return None
+    match = _NINOVA_EDIT_RE.match(str(message.get("subject") or ""))
+    if match is None:
+        return None
+    return {
+        "course_code": match["code"].strip(), "title": match["title"].strip(), "edited_by": match["who"].strip(),
+        "edited_at": message.get("date_iso") or message.get("date"),
+    }
+
+
+def _plain(value: Any) -> str:
+    return " ".join(str(value or "").split()).casefold()
 
 
 def _local(value: str | None) -> str | None:
@@ -188,12 +214,20 @@ def compute_changes(
     for _key, record, old in pairs("turnitin"):
         if old is None:
             changes["turnitin_receipts"].append(_public(record))
+
+    # An edit Ninova mailed about, unless the list page already showed it.
+    listed = {item.get("url") for item in changes["edited_announcements"] if item.get("url")}
+    for _key, record, old in pairs("ninova_mail"):
+        if old is None and not (record.get("url") and record["url"] in listed):
+            changes["edited_announcements"].append(_public(record))
+            if record.get("url"):
+                listed.add(record["url"])
     return changes
 
 
 def _public(record: dict[str, Any]) -> dict[str, Any]:
     """A snapshot record without its stored text and hash."""
-    return {key: value for key, value in record.items() if key not in {"text", "hash"}}
+    return {key: value for key, value in record.items() if key not in {"text", "hash", "full_text", "full_hash"}}
 
 
 _HEADLINE_LABELS = (
@@ -217,6 +251,7 @@ _SOURCE_LABELS = {
     "physics_pool": "Fizik havuzu",
     "mail": "mail",
     "turnitin": "Turnitin makbuzları",
+    "ninova_mail": "Ninova bildirim mailleri",
 }
 
 
@@ -549,6 +584,58 @@ def _turnitin(app: Any, *, since_day: str) -> tuple[dict[str, Any], dict[str, An
     return section, {"turnitin": receipts}
 
 
+def _ninova_mail(
+    app: Any, *, since_day: str, entries: dict[str, dict[str, Any]], before: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Announcement edits Ninova mailed about, each read in full and diffed with the last full text."""
+    from . import mail_search
+
+    found = mail_search.search(app.mail, sender=NINOVA_SENDER, since=since_day, limit=NINOVA_MAIL_LIMIT)
+    announcements = entries.get("announcements") or {}
+    old_announcements = before.get("announcements") or {}
+    edits: dict[str, dict[str, Any]] = {}
+    errors = []
+    for message in found.get("messages") or []:
+        notice = ninova_edit_notice(message)
+        if notice is None:
+            continue
+        key = "ninova_mail:" + str(message.get("message_id") or f"{message.get('mailbox')}:{message.get('uid')}")
+        record: dict[str, Any] = {"source": "ninova_mail", "course": notice["course_code"], **notice, "url": None}
+        code = _plain(notice["course_code"])
+        for entry_key, item in announcements.items():
+            course = _plain(item.get("course"))
+            if item.get("source") == "ninova" and _plain(item.get("title")) == _plain(notice["title"]) and (
+                course == code or course.startswith(code)
+            ):
+                record.update(course=item.get("course"), url=item.get("url"), entry_key=entry_key)
+                break
+        if record.get("url"):
+            try:
+                body = app._merge_announcement_detail({"url": record["url"]}).get("body_text") or ""
+            except Exception as exc:
+                errors.append({"title": notice["title"], "error": str(exc)[:300]})
+            else:
+                entry = announcements[record["entry_key"]]
+                previous_full = (old_announcements.get(record["entry_key"]) or {}).get("full_text")
+                entry["full_text"], entry["full_hash"] = body[:MAX_STORED_TEXT], text_hash(body)
+                if previous_full is None:
+                    record["note"] = (
+                        "No full text was stored before, so the changed lines cannot be shown this time; "
+                        "later edits will show them."
+                    )
+                    record["text_excerpt"] = body[:MAX_DIFF_LINE_CHARS]
+                else:
+                    record["diff"] = line_diff(previous_full, body)
+        else:
+            record["note"] = "The announcement was not found in the tracked Ninova courses; run sync_all_courses."
+        record.pop("entry_key", None)
+        edits[key] = record
+    section = {"since": since_day, "edit_notices": len(edits)}
+    if errors:
+        raise _Partial({**section, "errors": errors}, {"ninova_mail": edits})
+    return section, {"ninova_mail": edits}
+
+
 # -- the digest ---------------------------------------------------------------
 
 
@@ -607,10 +694,16 @@ def build_digest(
 
         mail_off = not filter_tool_names(["mail_search"])
     if mail_off:
-        sources["mail"] = sources["turnitin"] = {"status": "switched_off" if include_mail else "skipped"}
+        sources["mail"] = sources["turnitin"] = sources["ninova_mail"] = {
+            "status": "switched_off" if include_mail else "skipped",
+        }
     else:
         loaders["mail"] = lambda: _mail(app, since_day=since_day("mail"))
         loaders["turnitin"] = lambda: _turnitin(app, since_day=since_day("turnitin"))
+        # After "ninova", so the announcement it matches is already read.
+        loaders["ninova_mail"] = lambda: _ninova_mail(
+            app, since_day=since_day("ninova_mail"), entries=entries, before=(previous or {}).get("entries") or {},
+        )
 
     entries: dict[str, dict[str, dict[str, Any]]] = {category: {} for category in CATEGORIES}
     warnings: list[str] = []
@@ -635,6 +728,12 @@ def build_digest(
     # Entries of a source that was not read completely are carried over, so
     # the next digest does not report them as new.
     old_entries = (previous or {}).get("entries") or {}
+    # The full text of an announcement is read only when Ninova mails an edit:
+    # keep it until then, so the next edit has something to compare with.
+    for key, record in entries["announcements"].items():
+        old = (old_entries.get("announcements") or {}).get(key) or {}
+        if "full_text" not in record and "full_text" in old:
+            record["full_text"], record["full_hash"] = old["full_text"], old.get("full_hash")
     for category in CATEGORIES:
         for key, record in (old_entries.get(category) or {}).items():
             status = sources.get(record.get("source"), {}).get("status")
@@ -642,7 +741,9 @@ def build_digest(
                 entries[category][key] = record
 
     read_now = {name for name, source in sources.items() if source["status"] in {"ok", "partial"}}
-    changes = compute_changes(previous, entries, comparable_sources=read_now & seen_before)
+    # A notification mail is an event, not a snapshot, so it needs no baseline.
+    events = {"ninova_mail"} & read_now if previous is not None else set()
+    changes = compute_changes(previous, entries, comparable_sources=(read_now & seen_before) | events)
     baseline = previous is None
     for name in sorted(read_now - seen_before):
         if not baseline:
