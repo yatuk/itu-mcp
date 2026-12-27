@@ -14,6 +14,7 @@ uses, and the helper below sends exactly that prepared string.
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
@@ -36,6 +37,26 @@ RETRY_DELAYS_SECONDS = (1.0, 3.0)
 # No new try starts once this much time has passed since the first one, so a
 # slow server (a 45 s read timeout) costs at most two tries, not three.
 RETRY_BUDGET_SECONDS = 60.0
+_QUERY_RE = re.compile(r"(?<=[^\s'\"<>])\?[^\s'\"<>]+")
+
+
+def without_queries(text: object) -> str:
+    """``text`` with the query string of every URL or path in it removed.
+
+    ``requests`` puts the full URL into its messages, and sign-on URLs carry
+    one-time session codes in the query.
+    """
+    return _QUERY_RE.sub("", str(text))
+
+
+def raise_for_status(response: requests.Response) -> None:
+    """``response.raise_for_status()`` without the query string in the message."""
+    try:
+        response.raise_for_status()
+    except requests.HTTPError as exc:
+        raise requests.HTTPError(
+            without_queries(exc), request=exc.request, response=exc.response
+        ) from None
 
 
 class UnsafeUrlError(requests.exceptions.InvalidURL):
@@ -136,7 +157,7 @@ def request_target(
     except UnsafeUrlError:
         raise
     except (requests.RequestException, LocationParseError, ValueError, UnicodeError) as exc:
-        raise UnsafeUrlError(f"URL could not be prepared safely: {exc}") from exc
+        raise UnsafeUrlError(f"URL could not be prepared safely: {without_queries(exc)}") from exc
     if again != prepared:
         raise UnsafeUrlError("URL does not have a stable prepared form and was refused.")
     if parsed.auth is not None:
@@ -258,7 +279,7 @@ def request_with_safe_redirects(
             return response
         if redirect_count >= max_redirects:
             response.close()
-            raise RedirectChainError(f"Exceeded {max_redirects} redirects for {url}", chain)
+            raise RedirectChainError(f"Exceeded {max_redirects} redirects for {without_queries(url)}", chain)
 
         try:
             reject_unsafe_url_text(
@@ -295,10 +316,11 @@ def request_with_safe_redirects(
         chain.append(_hop(target.url))
         if repeat_limit is not None and chain.count(chain[-1]) >= repeat_limit:
             raise RedirectChainError(
-                f"Redirect loop: {chain[-1]} was reached {repeat_limit} times for {url}", chain,
+                f"Redirect loop: {chain[-1]} was reached {repeat_limit} times for "
+                f"{without_queries(url)}", chain,
             )
 
-    raise RedirectChainError(f"Exceeded {max_redirects} redirects for {url}", chain)
+    raise RedirectChainError(f"Exceeded {max_redirects} redirects for {without_queries(url)}", chain)
 
 
 def _clock() -> float:

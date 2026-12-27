@@ -23,7 +23,21 @@ CORE_TOOLS: list[dict[str, Any]] = [
     {
         "name": "refresh_session",
         "title": "Refresh Ninova Session",
-        "description": "Force a new login with NINOVA_USERNAME and NINOVA_PASSWORD.",
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
+        "description": (
+            "Test the Ninova session (and the OBS token if OBS is in use) and sign in again only if it no longer "
+            "works. renewed tells whether it did. A failure returns authenticated=false with error_code, "
+            "retry_after_seconds and old_session_still_valid."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "force": {
+                    "type": "boolean",
+                    "description": "Sign in now even if the session works or an automatic sign-in must wait.",
+                    "default": False,
+                },
+            },
+            "additionalProperties": False,
+        },
     },
 ]

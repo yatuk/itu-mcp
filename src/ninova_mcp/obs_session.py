@@ -10,13 +10,14 @@ import base64
 import json
 import math
 import os
+import threading
 import time
 from typing import Any
 from urllib.parse import urlparse
 
 import requests
 
-from .client import NinovaAuthError, NinovaClient
+from .client import NinovaAuthError, NinovaClient, NinovaError
 from .obs_errors import ObsError
 from .obs_identity import (
     STUDENT_NUMBER_ENV,
@@ -57,6 +58,12 @@ class ObsSessionCore:
         self._jwt: str | None = None
         self._jwt_obtained_at: float | None = None
         self._jwt_relogin_at: float | None = None
+        # One thread fetches a token at a time; the count tells those that
+        # waited that a new one is there. ``_sent`` remembers per thread the
+        # count its last request was sent with.
+        self._jwt_lock = threading.RLock()
+        self._jwt_count = 0
+        self._sent = threading.local()
         self._jwt_ttl_seconds = float(os.getenv("NINOVA_OBS_JWT_TTL_SECONDS") or "1500")
 
     @property
@@ -129,19 +136,41 @@ class ObsSessionCore:
             return False
         return self.ninova._looks_like_login_page(response, html=text)
 
-    def _get_jwt(self, *, force: bool = False) -> str:
-        now = time.time()
-        if (
-            not force
-            and self._jwt
-            and self._jwt_obtained_at is not None
-            and now < self._jwt_good_until(self._jwt, self._jwt_obtained_at)
-        ):
-            return self._jwt
+    def _cached_jwt(self) -> str | None:
+        """The stored token while it is good. Read once: another thread may clear it."""
+        token, obtained_at = self._jwt, self._jwt_obtained_at
+        if token and obtained_at is not None and time.time() < self._jwt_good_until(token, obtained_at):
+            return token
+        return None
 
+    def _store_jwt(self, token: str, now: float) -> str:
+        self._jwt_obtained_at = now
+        self._jwt = token
+        self._jwt_count += 1
+        return token
+
+    def _get_jwt(self, *, force: bool = False) -> str:
+        count = self._jwt_count
+        if not force and (token := self._cached_jwt()):
+            return token
+        with self._jwt_lock:
+            # Another thread may have fetched a token while this one waited.
+            if (not force or self._jwt_count != count) and (token := self._cached_jwt()):
+                return token
+            return self._mint_jwt()
+
+    def _mint_jwt(self) -> str:
+        now = time.time()
         self.ninova.ensure_logged_in()
-        self._open_student_home()
-        response = self._safe_request("GET", self.base_url + JWT_PATH, timeout=30)
+        mark = self.ninova.session_mark() if isinstance(self.ninova, NinovaClient) else None
+        response = self._request_jwt()
+        if (
+            mark is not None
+            and self._is_stale_sso_answer(response)
+            and self.ninova.use_newer_session(mark)
+        ):
+            # Another thread or process signed in meanwhile: no password needed.
+            response = self._request_jwt()
         renewed = False
         if self._is_stale_sso_answer(response) and self._may_relogin(now):
             # The Ninova session can look alive while the İTÜ SSO session
@@ -152,12 +181,24 @@ class ObsSessionCore:
             renewed = True
             self._jwt_relogin_at = now
             self.ninova.login(force=True)
-            self._open_student_home()
-            response = self._safe_request("GET", self.base_url + JWT_PATH, timeout=30)
-        token = self._jwt_from_response(response, renewed=renewed, now=now)
-        self._jwt = token
-        self._jwt_obtained_at = now
-        return token
+            response = self._request_jwt()
+        return self._store_jwt(self._jwt_from_response(response, renewed=renewed, now=now), now)
+
+    def _request_jwt(self) -> requests.Response:
+        self._open_student_home()
+        return self._safe_request("GET", self.base_url + JWT_PATH, timeout=30)
+
+    def _new_token_works(self) -> bool:
+        """Fetch a new token with the session at hand. Never signs in."""
+        with self._jwt_lock, self.ninova.without_sign_in():
+            try:
+                response = self._request_jwt()
+            except NinovaError:
+                return False
+            if response.status_code != 200 or self._is_stale_sso_answer(response):
+                return False
+            self._store_jwt(response.text.strip().strip('"'), time.time())
+            return True
 
     def _is_stale_sso_answer(self, response: requests.Response) -> bool:
         """The token request got no token for a reason a new sign-in can fix."""
@@ -193,7 +234,7 @@ class ObsSessionCore:
         if wait > 0:
             return (
                 "The session was already renewed automatically a short while ago; the next automatic sign-in "
-                f"is allowed in {math.ceil(wait)} s. Call refresh_session to sign in now."
+                f"is allowed in {math.ceil(wait)} s. Call refresh_session(force=true) to sign in now."
             )
         return "OBS looks busy or down. Try again in a few minutes."
 
@@ -251,10 +292,12 @@ class ObsSessionCore:
     ) -> requests.Response:
         """Throttle, then send one request carrying the current JWT."""
         self.ninova._throttle()
+        headers = self._headers()
+        self._sent.jwt_count = self._jwt_count
         return self._safe_request(
             method,
             url,
-            headers=self._headers(),
+            headers=headers,
             **request_options,
             timeout=45,
         )
@@ -267,8 +310,11 @@ class ObsSessionCore:
         # underlying Ninova/SSO session itself is usually what died, so
         # this re-verifies that too rather than just re-minting a token
         # against cookies that are already dead.
-        self.ninova.ensure_logged_in(verify=True)
-        self._get_jwt(force=True)
+        with self._jwt_lock:
+            # Skipped when another thread renewed both since this request was sent.
+            if self._jwt_count == getattr(self._sent, "jwt_count", self._jwt_count):
+                self.ninova.ensure_logged_in(verify=True)
+                self._get_jwt(force=True)
         response = self._send_authorised(method, url, request_options)
         if self._looks_like_obs_login_page(response):
             raise ObsError(

@@ -58,6 +58,11 @@ def cookie_jar_to_list(jar: RequestsCookieJar) -> list[dict[str, Any]]:
     return items
 
 
+def cookie_fingerprint(jar: RequestsCookieJar) -> frozenset[tuple[str, str | None, str, str]]:
+    """What identifies a session: a moved expiry date alone is not a change."""
+    return frozenset((cookie.name, cookie.value, cookie.domain, cookie.path) for cookie in jar)
+
+
 def list_to_cookie_jar(items: list[dict[str, Any]]) -> RequestsCookieJar:
     jar = RequestsCookieJar()
     now = time.time()
@@ -89,12 +94,14 @@ def save_session(
     base_url: str,
     jar: RequestsCookieJar,
     login_method: str | None,
-) -> None:
+) -> float | None:
+    """Write the session and return its ``saved_at``, or ``None`` when saving is off."""
     if not session_persist_enabled():
-        return
+        return None
+    saved_at = time.time()
     payload = {
         "version": SESSION_STATE_VERSION,
-        "saved_at": time.time(),
+        "saved_at": saved_at,
         "username_fp": _username_fingerprint(username),
         "base_url": base_url.rstrip("/"),
         "login_method": login_method,
@@ -102,6 +109,16 @@ def save_session(
     }
     # Cookies are a login: owner-only from the first byte, see private_io.
     write_private_text(path, json.dumps(payload, ensure_ascii=False, indent=2))
+    return saved_at
+
+
+def stored_saved_at(path: Path) -> float | None:
+    """When the file was last saved, whoever saved it; ``None`` if unreadable or in the future."""
+    try:
+        saved_at = float(json.loads(path.read_text(encoding="utf-8"))["saved_at"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return saved_at if saved_at <= time.time() else None
 
 
 def load_session(
@@ -122,9 +139,9 @@ def load_session(
     if (document.get("base_url") or "").rstrip("/") != base_url.rstrip("/"):
         return None
 
-    saved_at = document.get("saved_at")
     try:
-        age = time.time() - float(saved_at)
+        saved_at = float(document.get("saved_at"))
+        age = time.time() - saved_at
     except (TypeError, ValueError):
         return None
     if age > _max_age_seconds() or age < 0:
