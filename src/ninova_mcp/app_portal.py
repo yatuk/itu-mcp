@@ -93,6 +93,7 @@ class PortalToolsMixin:
             "X-Requested-With": "XMLHttpRequest",
             "Referer": f"{self.client.PORTAL_BASE_URL}/apps/default/",
         }
+        mark = self.client.session_mark()
         self.client._throttle()
         response = self.client._safe_request(
             "GET",
@@ -102,7 +103,7 @@ class PortalToolsMixin:
             timeout=30,
         )
         if self.client._looks_like_login_page(response):
-            self.client.login(force=True)
+            self.client.renew_session(mark)
             self._course_cache.invalidate("portal_home")
             self._get_portal_page()
             self.client._throttle()
