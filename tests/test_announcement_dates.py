@@ -8,7 +8,7 @@ DETAIL = (
     '<html><body><div class="duyuruGoruntule"><h2>Vize</h2><div class="icerik">Metin</div>'
     '<div class="tarih"><span class="tarih" id="ctl00_ContentPlaceHolder1_lblBaslangic">02 Aralık 2026 18:20</span>'
     '<span class="tarih" id="ctl00_ContentPlaceHolder1_lblBitis"></span>'
-    '<span class="tarih" id="ctl00_ContentPlaceHolder1_lbKullanici">Çağla Tokyay</span></div></div></body></html>'
+    '<span class="tarih" id="ctl00_ContentPlaceHolder1_lbKullanici">Ayşe Örnek</span></div></div></body></html>'
 )
 LIST_ID_ONLY = (
     '<html><body><div class="duyuruGoruntule"><h2><a href="/Sinif/1.2/Duyuru/9">Vize</a></h2>'

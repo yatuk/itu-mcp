@@ -1,3 +1,3 @@
+# Run `itu-mcp setup` once first: it keeps the password in the OS keychain, not here.
 [mcp_servers.itu]
 command = "itu-mcp"
-env = { NINOVA_USERNAME = "your.name@itu.edu.tr", NINOVA_PASSWORD = "your_itu_password" }

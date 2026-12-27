@@ -305,11 +305,11 @@ class DigestChangeTests(DigestCase):
     def test_only_ninova_edit_subjects_count(self) -> None:
         base = {"from": "İTÜ/Ninova e-Öğrenim Sistemi <noreply@itu.edu.tr>", "date_iso": "2030-12-05T09:11:00+03:00"}
         self.assertEqual(
-            digest.ninova_edit_notice({**base, "subject": "Çağla Tokyay, ING 201 dersindeki 'REMINDER-Final Class Rescheduled to Monday, 28 December' başlıklı duyuruyu düzenledi."}),
+            digest.ninova_edit_notice({**base, "subject": "Ayşe Örnek, ING 201 dersindeki 'REMINDER-Final Class Rescheduled to Monday, 28 December' başlıklı duyuruyu düzenledi."}),
             {"course_code": "ING 201", "title": "REMINDER-Final Class Rescheduled to Monday, 28 December",
-             "edited_by": "Çağla Tokyay", "edited_at": "2030-12-05T09:11:00+03:00"},
+             "edited_by": "Ayşe Örnek", "edited_at": "2030-12-05T09:11:00+03:00"},
         )
-        for subject in ("Mehmet Ali Sarıkaya, CEN 336E dersindeki 'Project3' başlıklı ödevi düzenledi.", "Merhaba"):
+        for subject in ("Ali Veli Örnek, CEN 336E dersindeki 'Project3' başlıklı ödevi düzenledi.", "Merhaba"):
             self.assertIsNone(digest.ninova_edit_notice({**base, "subject": subject}))
         fake = {"from": "someone@example.com", "subject": "X, ZZT 101 dersindeki 'Proje' başlıklı duyuruyu düzenledi."}
         self.assertIsNone(digest.ninova_edit_notice(fake))

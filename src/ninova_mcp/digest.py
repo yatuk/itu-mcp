@@ -88,7 +88,7 @@ TURKIYE = timezone(timedelta(hours=3))
 
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
 _TURNITIN_RE = re.compile(r"turnitin", re.IGNORECASE)
-# "Çağla Tokyay, ING 201 dersindeki 'REMINDER-...' başlıklı duyuruyu düzenledi."
+# "Ayşe Örnek, ING 201 dersindeki 'REMINDER-...' başlıklı duyuruyu düzenledi."
 _NINOVA_EDIT = r"^\s*(?P<who>[^,]+), (?P<code>.+?) dersindeki ['‘’\"](?P<title>.+)['‘’\"] başlıklı {} düzenledi\.?\s*$"
 _NINOVA_EDIT_RE = re.compile(_NINOVA_EDIT.format("duyuruyu"))
 _NINOVA_ASSIGNMENT_EDIT_RE = re.compile(_NINOVA_EDIT.format("ödevi"))

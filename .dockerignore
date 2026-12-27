@@ -8,3 +8,5 @@ __pycache__
 downloads
 downloads-live-check
 tests
+.env
+.env.*
