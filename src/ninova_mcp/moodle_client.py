@@ -205,12 +205,20 @@ class MoodleClient:
     def _ajax(self, method: str, args: dict[str, Any]) -> Any:
         for attempt in (0, 1):
             sesskey = self._ensure_session()
-            response = self._request(
-                "POST",
-                f"{self.base_url}/lib/ajax/service.php",
-                params={"sesskey": sesskey, "info": method},
-                json=[{"index": 0, "methodname": method, "args": args}],
-            )
+            try:
+                response = self._request(
+                    "POST",
+                    f"{self.base_url}/lib/ajax/service.php",
+                    params={"sesskey": sesskey, "info": method},
+                    json=[{"index": 0, "methodname": method, "args": args}],
+                )
+            except MoodleError as exc:
+                # Every service used here only reads, so the POST may be sent
+                # again. Moodle closes a connection after five idle seconds,
+                # and a request sent at that moment is lost.
+                if attempt == 0 and isinstance(exc.__cause__, requests.ConnectionError):
+                    continue
+                raise
             try:
                 payload = response.json()
                 entry = payload[0]

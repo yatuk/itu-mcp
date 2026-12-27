@@ -89,6 +89,17 @@ class FailedSourceTests(unittest.TestCase):
         self.assertEqual((result["warnings"], result["complete"]), ([], True))
         self.assertEqual(result["sources"]["obs_registration"], {"status": "ok"})
 
+    def test_old_ninova_data_is_a_warning_and_still_listed(self) -> None:
+        app = App()
+        app.get_upcoming_deadlines = lambda days: {
+            "stale": True, "message": "The refresh failed.", "last_sync_at": "2030-12-01T08:00:00+00:00", "deadlines": [],
+        }
+        result = run(app)
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["sources"]["ninova"]["status"], "error")
+        self.assertEqual(result["sources"]["ninova"]["last_read_at"], "2030-12-01T08:00:00+00:00")
+        self.assertEqual(len(result["warnings"]), 1)
+
     def test_a_failed_physics_pool_is_said_in_words(self) -> None:
         app = App()
         app.pages["attendance"] = PoolAccountError("Physics pool site request failed: ConnectionError")

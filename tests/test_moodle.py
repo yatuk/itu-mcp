@@ -167,6 +167,26 @@ class MoodleClientTests(unittest.TestCase):
         logins = [c for c in self.fake.calls if c[0] == "POST" and "/login/index.php" in c[1]]
         self.assertEqual(len(logins), 2)
 
+    def test_a_dropped_connection_repeats_the_read_once_without_a_new_sign_in(self) -> None:
+        import requests
+
+        self.client.login()
+        send, drops = self.client._request, [1]
+
+        def request(method, url, **kwargs):
+            if "/lib/ajax/" in url and drops:
+                drops.pop()
+                raise MoodleError("Moodle request failed: ConnectionError") from requests.ConnectionError()
+            return send(method, url, **kwargs)
+
+        with patch.object(self.client, "_request", side_effect=request):
+            self.assertEqual(self.client.list_courses("past")["count"], 0)
+            drops += [1, 1]
+            with self.assertRaises(MoodleError):
+                self.client.list_courses("future")
+        logins = [c for c in self.fake.calls if c[0] == "POST" and "/login/index.php" in c[1]]
+        self.assertEqual(len(logins), 1)
+
     def test_get_course_lists_only_moodle_activities(self) -> None:
         course = self.client.get_course("18302")
         names = [(a["type"], a["name"]) for s in course["sections"] for a in s["activities"]]

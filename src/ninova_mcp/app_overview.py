@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextvars
+from concurrent.futures import ThreadPoolExecutor
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Any
@@ -21,6 +23,8 @@ from .pool_account import PoolAccountError
 
 # Announcement detail pages opened at most per week overview.
 ANNOUNCEMENT_DETAILS = 3
+# Attendance pages read from Ninova at the same time.
+GRID_READS = 4
 
 
 def _own_addresses(mail: Any) -> list[str]:
@@ -92,26 +96,59 @@ class OverviewToolsMixin:
                 errors.append({"source": "physics_pool", "error": str(exc)[:300]})
 
         totals = TermTotals(state_dir, today)
-        entries, starts = [], []
-        for course in registered:
-            crn = str(course.get("crn") or "")
-            payload = grid = None
+        payloads: dict[int, Any] = {}
+        internships: set[int] = set()
+        for index, course in enumerate(registered):
+            payloads[index] = None
             try:
-                payload = self.obs.get_attendance(course["sinifId"])
+                payloads[index] = self.obs.get_attendance(course["sinifId"])
             except (ObsError, KeyError) as exc:
-                errors.append({"source": "obs", "crn": crn, "error": str(exc)[:300]})
+                errors.append({"source": "obs", "crn": str(course.get("crn") or ""), "error": str(exc)[:300]})
+            payload = payloads[index]
             if is_internship_course(course, attendance_payload=payload if isinstance(payload, dict) else None):
+                internships.add(index)
+
+        def has_record(index: int) -> bool:
+            payload = payloads[index]
+            return bool(isinstance(payload, dict) and payload.get("sinifOgrenciYoklama"))
+
+        # The grid is only needed to size the term of a course with a record. A
+        # page takes Ninova about two seconds, so they are read side by side.
+        on_ninova = {
+            index: ninova[str(course.get("crn"))] for index, course in enumerate(registered)
+            if index not in internships and str(course.get("crn")) in ninova
+        }
+        grids: dict[int, dict[str, Any]] = {}
+        starts: list[str] = []
+
+        def keep(index: int, read: Callable[[], dict[str, Any]]) -> None:
+            try:
+                grids[index] = read()
+            except Exception as exc:
+                errors.append({"source": "ninova", "crn": str(registered[index].get("crn")), "error": str(exc)[:300]})
+                return
+            if grids[index].get("term_start"):
+                starts.append(str(grids[index]["term_start"]))
+
+        with ThreadPoolExecutor(max_workers=GRID_READS, thread_name_prefix="attendance") as pool:
+            reads = {
+                index: pool.submit(contextvars.copy_context().run, self.get_course_attendance, url)
+                for index, url in on_ninova.items() if has_record(index)
+            }
+            for index, future in reads.items():
+                keep(index, future.result)
+        for index, url in on_ninova.items():
+            # Another course can still tell which week of the term it is.
+            if not starts and index not in reads:
+                keep(index, lambda url=url: self.get_course_attendance(url))
+
+        entries = []
+        for index, course in enumerate(registered):
+            crn = str(course.get("crn") or "")
+            payload, grid = payloads[index], grids.get(index)
+            if index in internships:
                 entries.append(attendance_overview.internship_entry(course))
                 continue
-            # The grid is only needed to size the term of a course with a record.
-            has_record = bool(isinstance(payload, dict) and payload.get("sinifOgrenciYoklama"))
-            if crn in ninova and (has_record or not starts):
-                try:
-                    grid = self.get_course_attendance(ninova[crn])
-                    if grid.get("term_start"):
-                        starts.append(str(grid["term_start"]))
-                except Exception as exc:
-                    errors.append({"source": "ninova", "crn": crn, "error": str(exc)[:300]})
             entry = attendance_overview.course_entry(
                 course, payload, grid, physics.get(crn), max_absence_ratio=float(ratio), rules=rules,
                 ignore_before=add_drop.get() if has_dated_sessions(payload) else None,
@@ -156,8 +193,14 @@ class OverviewToolsMixin:
             registered = self._registered_now()
         except Exception as exc:
             registration_error = str(exc)[:300] or type(exc).__name__
+        deadlines: dict[str, Any] = {}
+
+        def read_deadlines() -> list[dict[str, Any]]:
+            deadlines.update(self.get_upcoming_deadlines(days=days))
+            return week_overview.deadline_items(deadlines)
+
         loaders: dict[str, Callable[[], list[dict[str, Any]]]] = {
-            "ninova": lambda: week_overview.deadline_items(self.get_upcoming_deadlines(days=days)),
+            "ninova": read_deadlines,
             "moodle": lambda: week_overview.moodle_items(self.moodle_get_upcoming_events(days=days, limit=50)),
             "obs_exams": lambda: week_overview.final_exam_items(self.get_personal_exam_calendar()),
         }
@@ -167,6 +210,11 @@ class OverviewToolsMixin:
                 self.physics_pool.get("attendance"),
             )
         result = week_overview.build_week(loaders, days=days, now=datetime.now(tz=week_overview.TURKIYE))
+        if deadlines.get("stale"):
+            # The stored deadlines are still listed, but newer ones may be missing.
+            result["sources"]["ninova"] = {
+                "status": "error", "error": deadlines.get("message"), "last_read_at": deadlines.get("last_sync_at"),
+            }
         result["sources"]["obs_registration"] = (
             {"status": "error", "error": registration_error} if registration_error else {"status": "ok"}
         )
