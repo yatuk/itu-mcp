@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 from datetime import date, datetime
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from ninova_mcp import parsing
 from ninova_mcp.client import NinovaError
@@ -209,6 +209,73 @@ class EmptyListWarningTests(unittest.TestCase):
     def test_a_nearly_empty_body_still_warns(self) -> None:
         app = app_with({COURSE_URL + "/Duyurular": "<html><body></body></html>"})
         self.assertIn("nearly empty", app.get_course_announcements("ZZT 322E")["parse_warning"])
+
+
+def assignment_cell(number: int, end: str) -> str:
+    return (
+        f"<tr><td><h2><a href='/Sinif/7.1/Odev/{number}'>Odev {number}</a></h2>"
+        f"Teslim Başlangıcı : 01 Ekim 2020 00:00 Teslim Bitişi : {end} Ödevi Görüntüle</td></tr>"
+    )
+
+
+def assignment_detail(extension: str) -> str:
+    return (
+        "<html><body><h1>Odev</h1><table><tr><th>Açıklama</th><th>Uzantılar</th></tr>"
+        f"<tr><td>Rapor</td><td>{extension}</td></tr></table></body></html>"
+    )
+
+
+class CutListTests(unittest.TestCase):
+    def app(self) -> NinovaMcpApp:
+        ends = {1: "09 Ekim 2020 23:59", 2: "09 Ekim 2021 23:59", 3: "09 Ekim 2098 23:59", 4: "09 Ekim 2097 23:59"}
+        table = "<table class='data'>" + "".join(assignment_cell(n, end) for n, end in ends.items()) + "</table>"
+        page = f"<html><body>{table}</body></html>"
+        pages = {COURSE_URL + "/Odevler": page, BASE + "/Kampus?1/Odevler": page}
+        for number in ends:
+            pages[f"{COURSE_URL}/Odev/{number}"] = assignment_detail(f"*.e{number}")
+        return app_with(pages)
+
+    def test_open_assignments_survive_the_limit_and_the_cut_is_reported(self) -> None:
+        for read in ("get_course_assignments", "get_dashboard_assignments"):
+            with self.subTest(tool=read):
+                app = self.app()
+                result = getattr(app, read)(*(["ZZT 322E"] if "course" in read else []), limit=3)
+                self.assertEqual([item["title"] for item in result["assignments"]], ["Odev 4", "Odev 3", "Odev 2"])
+                self.assertEqual((result["count"], result["total_count"], result["truncated"]), (3, 4, True))
+                # The removed assignment's detail page is never opened.
+                self.assertNotIn(f"{COURSE_URL}/Odev/1", app.client.requested)
+
+    def test_compact_open_assignments_show_their_own_file_types(self) -> None:
+        app = self.app()
+        del app._out
+        result = app.get_course_assignments("ZZT 322E", compact=True)
+        self.assertFalse(result["truncated"])
+        self.assertEqual([item["accepted_extensions"] for item in result["assignments"][:2]], [[".e4"], [".e3"]])
+        self.assertIn("required_files", result["omitted_fields"])
+
+    def test_an_assignment_without_a_listed_deadline_is_placed_by_its_detail_page(self) -> None:
+        app = self.app()
+        page = app.client.pages[COURSE_URL + "/Odevler"].replace("09 Ekim 2097 23:59", "")
+        app.client.pages[COURSE_URL + "/Odevler"] = page
+        app.client.pages[COURSE_URL + "/Odev/4"] = (
+            "<html><body><h1>Odev 4</h1> Teslim Başlangıcı 01 Ekim 2020 00:00 Teslim Bitişi 09 Ekim 2097 23:59 "
+            "Ödev Açıklaması Coz.</body></html>"
+        )
+        result = app.get_course_assignments("ZZT 322E", limit=1)
+        self.assertEqual(result["assignments"][0]["title"], "Odev 4")
+        self.assertEqual(app.client.requested.count(COURSE_URL + "/Odev/4"), 1)
+
+    def test_a_cut_announcement_list_says_so(self) -> None:
+        page = LIST_PAGE.replace("</body>", LIST_PAGE.split("<body>")[1].replace("/55", "/56"), 1)
+        app = app_with({COURSE_URL + "/Duyurular": page, BASE + "/Kampus?1/Duyurular": page})
+        for result in (app.get_course_announcements("ZZT 322E", limit=1), app.get_dashboard_announcements(limit=1)):
+            self.assertEqual((result["count"], result["total_count"], result["truncated"]), (1, 2, True))
+
+    def test_a_cut_message_board_says_so(self) -> None:
+        app = app_with({COURSE_URL + "/MesajPanosu": "<html><body></body></html>"})
+        with patch("ninova_mcp.app_ninova.extract_message_board", return_value={"topics": [{"title": "a"}, {"title": "b"}]}):
+            result = app.get_course_message_board("ZZT 322E", limit=1)
+        self.assertEqual((result["count"], result["total_count"], result["truncated"]), (1, 2, True))
 
 
 DETAIL_PAGE = (

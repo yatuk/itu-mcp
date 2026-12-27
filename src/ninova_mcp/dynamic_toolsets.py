@@ -26,9 +26,19 @@ from . import toolsets as _toolsets
 TOOL_LIST_CHANGING_TOOLS = frozenset({"enable_toolset"})
 EXAMPLE_TOOL_COUNT = 3
 REFRESH_HINT = (
-    "If the new tools do not appear, restart the client or set "
-    "NINOVA_TOOLSETS=default,{group}."
+    "Check that this group's tools are in your tool list now. If they are not, the client read the list "
+    "only once: ask the user to set persistent_setting in the server's environment and restart the client."
 )
+
+
+def persistent_setting(enabled: Iterable[str], denied: Iterable[str] = ()) -> str:
+    """The NINOVA_TOOLSETS line that starts the server with the ``enabled`` groups."""
+    on = set(enabled)
+    names = [name for name in _toolsets.TOOLSET_NAMES if name in on]
+    # "default" also names the denied groups; the deny list still keeps them off.
+    if set(_toolsets.DEFAULT_TOOLSETS) <= on | set(denied):
+        names = [_toolsets.DEFAULT_ALIAS] + [name for name in names if name not in _toolsets.DEFAULT_TOOLSETS]
+    return f"{_toolsets.ALLOW_ENV}={','.join(names)}"
 
 
 class ToolsetHost:
@@ -70,14 +80,15 @@ class ToolsetHost:
             self._register(added)
             self.registered.update(added)
         self.enabled.add(group)
-        result: dict[str, Any] = {
+        # Also for a group that is already on: a client that missed the change
+        # leads the assistant to ask again.
+        return {
             "toolset": group,
             "already_enabled": already_enabled,
             "tools_added": added,
+            "persistent_setting": persistent_setting(self.enabled, self.denied),
+            "note": REFRESH_HINT,
         }
-        if added:
-            result["note"] = REFRESH_HINT.format(group=group)
-        return result
 
 
 def _normalise(name: str) -> str:

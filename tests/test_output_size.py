@@ -92,6 +92,14 @@ class IncludeRawTests(SyntheticAppCase):
         self.assertNotIn("raw_available", full)
         self.assertGreater(size(full), 4 * size(default))
 
+    def test_missing_academic_status_is_said_plainly(self) -> None:
+        error = {"statusCode": 1, "resultCode": "ERRAkademikDurum", "resultMessage": "Akademik durum bulunamadı."}
+        with patch.object(self.app.obs, "get_academic_status", return_value=error):
+            result = self.app.obs_get_graduation_remaining()
+        self.assertEqual(set(result["academic_status"]), {"available", "reason"})
+        self.assertIs(result["academic_status"]["available"], False)
+        self.assertEqual(result["summary"]["courses_total"], 45)
+
     def test_registration_status_payloads_are_opt_in(self) -> None:
         default = self.app.obs_get_registration_status()
         self.assertEqual(set(default), {"summary", "raw_available"})

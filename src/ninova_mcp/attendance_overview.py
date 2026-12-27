@@ -67,8 +67,14 @@ def obs_allowance(
     course_rule: CourseAttendanceRule | None = None,
     ignore_before: date | None = None,
     course: dict[str, Any] | None = None,
+    remembered: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The missed and remaining hours of one course by the OBS record."""
+    """The missed and remaining hours of one course by the OBS record.
+
+    ``remembered`` is the term total of an earlier Ninova read
+    (``TermTotals.recall``), used when the grid gives none. ``status`` is about
+    the OBS record; ``allowance_basis`` says what the limit was sized from.
+    """
     rules = rules or AttendanceRulesFile()
     rule = course_rule or rules.for_course(course)
     ratio = effective_max_ratio(rule, rules, max_absence_ratio=max_absence_ratio)
@@ -84,9 +90,12 @@ def obs_allowance(
         return {"status": "unavailable", "message": "Yoklama sayıları okunamadı.", "risk": "unknown"}
     basis = "term"
     if total is None or total < recorded:
-        # Without the grid only the hours recorded so far are known, and the
-        # allowance is lower than it will be at the end of the term.
-        total, basis = recorded, "recorded_so_far"
+        if remembered and remembered["term_hours"] >= recorded:
+            total, day_hours, basis = remembered["term_hours"], remembered["hours_per_class_day"], "remembered_term"
+        else:
+            # The hours recorded so far are not the term: a share of them is
+            # not the limit, so no number is claimed.
+            total, basis = None, "unknown_term_total"
     limit_kind = "ratio"
     raw_left: int | None
     if rule.max_absent_hours is not None:
@@ -97,6 +106,8 @@ def obs_allowance(
         # alone (future sessions are not in the record), so no number is
         # claimed; the physics pool record answers this when it is available.
         limit_kind, allowed, raw_left = "min_attended_sessions", None, None
+    elif total is None:
+        allowed = raw_left = None
     else:
         # A small margin: 0.30 * 10 is 2.9999... in floating point.
         allowed = int(total * ratio + 1e-9)
@@ -123,6 +134,9 @@ def obs_allowance(
         "risk": risk,
         "over_limit": raw_left is not None and raw_left < 0,
     }
+    if basis == "remembered_term" and remembered:
+        result["term_hours_read_on"] = remembered["read_on"]
+        result["term_hours_age_days"] = remembered["age_days"]
     if raw_left is not None and raw_left < 0:
         result["hours_over_limit"] = -raw_left
     if rule.min_attended_sessions is not None:
@@ -209,6 +223,11 @@ def describe(
                 f"{obs['missed_hours']} saat devamsızlık; kural en az {obs['min_attended_sessions']} "
                 "derse katılmak, kalan hak OBS'ten hesaplanamıyor."
             )
+        elif obs["allowed_hours"] is None:
+            text = (
+                f"{obs['missed_hours']} saat devamsızlık; dönem toplamı Ninova'dan okunamadığı için "
+                "sınır ve kalan hak hesaplanamadı."
+            )
         else:
             text = f"{obs['missed_hours']} saat devamsızlık, sınır yaklaşık {obs['allowed_hours']} saat. "
             if obs.get("over_limit"):
@@ -219,8 +238,11 @@ def describe(
                 text += f"Kalan hak {left} saat, tam bir ders günü bile kaçırılamaz."
             else:
                 text += f"Kalan hak {left} saat, yaklaşık {days} ders günü."
-            if obs["allowance_basis"] == "recorded_so_far":
-                text += " Dönem toplamı okunamadı, hak yalnızca işlenen saatlere göre hesaplandı."
+            if obs["allowance_basis"] == "remembered_term" and obs["limit_kind"] == "ratio":
+                text += (
+                    f" Dönem toplamı ({obs['term_hours']} saat) Ninova'dan şimdi okunamadı, "
+                    f"{obs['term_hours_read_on']} tarihli kayıttan alındı."
+                )
         parts.append(text)
     else:
         parts.append(obs["message"])
@@ -255,11 +277,13 @@ def course_entry(
     rules: AttendanceRulesFile | None = None,
     course_rule: CourseAttendanceRule | None = None,
     ignore_before: date | None = None,
+    remembered: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     rules = rules or AttendanceRulesFile()
     rule = course_rule or rules.for_course(course)
     obs = obs_allowance(
         payload, grid, max_absence_ratio, rules=rules, course_rule=rule, ignore_before=ignore_before, course=course,
+        remembered=remembered,
     )
     name = str(course.get("dersAdiTR") or course.get("dersAdiEN") or "").strip()
     code = course_code(course)

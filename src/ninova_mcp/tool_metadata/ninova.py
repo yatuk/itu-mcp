@@ -81,7 +81,7 @@ NINOVA_TOOLS: list[dict[str, Any]] = [
                 "include_full_text": {"type": "boolean", "description": "announcements: fetch each full text."},
                 "limit": {
                     "type": "integer", "minimum": 1, "maximum": 200,
-                    "description": "announcements, message_board (50) or assignments (100).",
+                    "description": "announcements, message_board (50) or assignments (100, open ones first).",
                 },
                 "compact": {
                     "type": "boolean",

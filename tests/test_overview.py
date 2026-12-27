@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import os
+import tempfile
 import unittest
 from datetime import date, datetime
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from ninova_mcp import attendance_overview as attendance
 from ninova_mcp import week_overview as week
 from ninova_mcp.app_overview import OverviewToolsMixin
+from ninova_mcp.attendance_rules import CourseAttendanceRule
 from ninova_mcp.obs_errors import ObsError
 
 NOW = datetime(2026, 12, 14, 12, 0, tzinfo=week.TURKIYE)
@@ -38,12 +41,14 @@ class AllowanceTests(unittest.TestCase):
         self.assertEqual((result["term_hours"], result["allowed_hours"], result["missed_hours"]), (42, 12, 9))
         self.assertEqual((result["remaining_hours"], result["remaining_class_days"], result["risk"]), (3, 1, "warning"))
         alone = attendance.obs_allowance(record(24, 33), None, 0.30)
-        self.assertEqual((alone["allowance_basis"], alone["remaining_hours"]), ("recorded_so_far", 0))
+        self.assertEqual((alone["status"], alone["allowance_basis"], alone["risk"]), ("ok", "unknown_term_total", "unknown"))
+        self.assertEqual((alone["term_hours"], alone["allowed_hours"], alone["remaining_hours"]), (None, None, None))
+        self.assertIn("hesaplanamadı", attendance.describe("Ders", alone, None))
 
     def test_risk_levels(self) -> None:
         self.assertEqual(attendance.obs_allowance(record(20, 33), grid(), 0.30)["risk"], "critical")
         self.assertEqual(attendance.obs_allowance(record(33, 33), grid(), 0.30)["risk"], "ok")
-        self.assertEqual(attendance.obs_allowance(record(27, 30), grid(10, 1), 0.30)["allowed_hours"], 9)
+        self.assertEqual(attendance.obs_allowance(record(27, 30), grid(10, 3), 0.30)["allowed_hours"], 9)
 
     def test_nothing_entered_is_unknown_not_zero(self) -> None:
         result = attendance.obs_allowance({"resultCode": "SCCYoklamaYok", "sinifOgrenciYoklama": None}, grid(), 0.30)
@@ -156,6 +161,37 @@ class ToolTests(unittest.TestCase):
         self.assertEqual((result["at_risk_count"], result["term_week"], result["errors"]), (1, 12, []))
         with self.assertRaises(ValueError):
             App().get_attendance_overview(max_absence_ratio=30)
+
+    def test_term_total_is_remembered_while_ninova_is_down(self) -> None:
+        def down(*_args):
+            raise RuntimeError("Synthetic outage")
+
+        with tempfile.TemporaryDirectory() as folder:
+            app = App()
+            app.state_dir = Path(folder)
+            app.list_courses = down
+            unknown = app.get_attendance_overview()
+            self.assertEqual({c["obs"]["risk"] for c in unknown["courses"]}, {"unknown"})
+            self.assertEqual({c["obs"]["remaining_hours"] for c in unknown["courses"]}, {None})
+            del app.list_courses
+            app.get_attendance_overview()
+            with patch.object(App, "_today", lambda _self: date(2026, 12, 17)):
+                app.get_course_attendance = down
+                result = app.get_attendance_overview()
+                obs = result["courses"][0]["obs"]
+                self.assertEqual((obs["allowed_hours"], obs["remaining_hours"], obs["risk"]), (12, 3, "warning"))
+                self.assertEqual((obs["allowance_basis"], obs["term_hours_read_on"], obs["term_hours_age_days"]),
+                                 ("remembered_term", "2026-12-14", 3))
+                self.assertIn("2026-12-14", result["courses"][1]["summary"])
+                # Another term with the same CRN does not inherit the total.
+                app.obs.resolve_semester = lambda _: {"akademikDonemId": 2}
+                other = app.get_attendance_overview()["courses"][0]["obs"]
+                self.assertEqual(other["allowance_basis"], "unknown_term_total")
+
+    def test_an_hours_rule_keeps_its_number_without_a_term_total(self) -> None:
+        rule = CourseAttendanceRule(code="ZZT 1", max_absent_hours=12)
+        result = attendance.obs_allowance(record(24, 33), None, 0.30, course_rule=rule)
+        self.assertEqual((result["allowed_hours"], result["remaining_hours"]), (12, 3))
 
     def test_one_failing_class_does_not_hide_the_others(self) -> None:
         app = App()

@@ -101,6 +101,17 @@ def _file_inventory_status(errors: list[dict[str, str]], pages: list[dict[str, A
     return "partial" if pages else "failed"
 
 
+def order_assignments(assignments: list[dict[str, Any]], now: datetime) -> list[dict[str, Any]]:
+    """Open ones by nearest deadline, then those without a readable deadline, then closed ones newest first."""
+    def key(item: dict[str, Any]) -> tuple[int, float]:
+        end = parse_ninova_datetime(item.get("submission_end"))
+        if end is None:
+            return 1, 0.0
+        return (0, end.timestamp()) if end >= now else (2, -end.timestamp())
+
+    return sorted(assignments, key=key)
+
+
 _Tool = TypeVar("_Tool", bound=Callable[..., Any])
 
 
@@ -218,6 +229,7 @@ class NinovaCourseToolsMixin:
         resolved = self._resolve_course(course)
         html, response = self.client.get_html(resolved["url"] + "/Duyurular")
         announcements = extract_announcements_list(html, response.url, base_url=self.client.base_url)
+        total = len(announcements)
         announcements = announcements[: max(1, min(limit, 200))]
         if include_full_text:
             announcements = [self._merge_announcement_detail(item) for item in announcements]
@@ -228,6 +240,8 @@ class NinovaCourseToolsMixin:
         result: dict[str, Any] = {
             "course": resolved,
             "count": len(announcements),
+            "total_count": total,
+            "truncated": len(announcements) < total,
             "announcements": announcements,
         }
         if not announcements:
@@ -243,6 +257,7 @@ class NinovaCourseToolsMixin:
     ) -> dict[str, Any]:
         html, response = self.client.get_html("/Kampus?1/Duyurular")
         announcements = extract_announcements_list(html, response.url, base_url=self.client.base_url)
+        total = len(announcements)
         announcements = announcements[: max(1, min(limit, 200))]
         if include_full_text:
             announcements = [self._merge_announcement_detail(item) for item in announcements]
@@ -252,6 +267,8 @@ class NinovaCourseToolsMixin:
             item["date_iso"] = item["published_at_iso"]
         result: dict[str, Any] = {
             "count": len(announcements),
+            "total_count": total,
+            "truncated": len(announcements) < total,
             "announcements": announcements,
         }
         if not announcements:
@@ -271,15 +288,16 @@ class NinovaCourseToolsMixin:
         resolved = self._resolve_course(course)
         html, response = self.client.get_html(resolved["url"] + "/Odevler")
         assignments = extract_assignments_list(html, response.url, base_url=self.client.base_url)
-        assignments = assignments[: max(1, min(limit, 200))]
-        if include_details:
-            assignments = [self._merge_assignment_detail(item) for item in assignments]
+        total = len(assignments)
+        assignments = self._select_assignments(assignments, max(1, min(limit, 200)), include_details)
         for item in assignments:
             item["submission_start_iso"] = ninova_datetime_iso(item.get("submission_start"))
             item["submission_end_iso"] = ninova_datetime_iso(item.get("submission_end"))
         result: dict[str, Any] = {
             "course": resolved,
             "count": len(assignments),
+            "total_count": total,
+            "truncated": len(assignments) < total,
             "include_details": include_details,
             "assignments": assignments,
         }
@@ -296,14 +314,15 @@ class NinovaCourseToolsMixin:
     ) -> dict[str, Any]:
         html, response = self.client.get_html("/Kampus?1/Odevler")
         assignments = extract_assignments_list(html, response.url, base_url=self.client.base_url)
-        assignments = assignments[: max(1, min(limit, 200))]
-        if include_details:
-            assignments = [self._merge_assignment_detail(item) for item in assignments]
+        total = len(assignments)
+        assignments = self._select_assignments(assignments, max(1, min(limit, 200)), include_details)
         for item in assignments:
             item["submission_start_iso"] = ninova_datetime_iso(item.get("submission_start"))
             item["submission_end_iso"] = ninova_datetime_iso(item.get("submission_end"))
         result: dict[str, Any] = {
             "count": len(assignments),
+            "total_count": total,
+            "truncated": len(assignments) < total,
             "include_details": include_details,
             "assignments": assignments,
         }
@@ -384,6 +403,8 @@ class NinovaCourseToolsMixin:
         return {
             "course": resolved,
             "count": len(topics),
+            "total_count": len(payload["topics"]),
+            "truncated": len(topics) < len(payload["topics"]),
             "topics": topics,
         }
 
@@ -842,6 +863,26 @@ class NinovaCourseToolsMixin:
             }
         )
         return merged
+
+    def _select_assignments(
+        self, assignments: list[dict[str, Any]], limit: int, include_details: bool,
+    ) -> list[dict[str, Any]]:
+        """The first ``limit`` assignments in a useful order, with their details.
+
+        The list page gives the dates, so a detail page is opened only for an
+        assignment that is returned. One without a deadline on the list is the
+        exception: its detail page is needed to place it before a cut.
+        """
+        detailed: set[int] = set()
+        if include_details and len(assignments) > limit:
+            for index, item in enumerate(assignments):
+                if parse_ninova_datetime(item.get("submission_end")) is None:
+                    assignments[index] = merged = self._merge_assignment_detail(item)
+                    detailed.add(id(merged))
+        chosen = order_assignments(assignments, datetime.now(tz=TURKIYE_TZ))[:limit]
+        if not include_details:
+            return chosen
+        return [item if id(item) in detailed else self._merge_assignment_detail(item) for item in chosen]
 
     def _merge_assignment_detail(self, assignment: dict[str, Any]) -> dict[str, Any]:
         html, response = self.client.get_html(assignment["url"])
