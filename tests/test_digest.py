@@ -314,6 +314,23 @@ class DigestChangeTests(DigestCase):
         fake = {"from": "someone@example.com", "subject": "X, ZZT 101 dersindeki 'Proje' başlıklı duyuruyu düzenledi."}
         self.assertIsNone(digest.ninova_edit_notice(fake))
 
+    def test_what_was_just_reported_is_repeated_for_an_hour(self) -> None:
+        def at(moment: str) -> dict:
+            with patch("ninova_mcp.digest.utc_now_iso", return_value=moment):
+                return self.run_digest()
+
+        at("2030-12-01T09:00:00+00:00")
+        self.app.letters = [{"crn": "11", "harfNotu": "BA"}]
+        first = at("2030-12-01T09:10:00+00:00")
+        self.assertEqual(len(first["changes"]["new_grades"]), 1)
+        self.assertNotIn("earlier_changes", first)
+        # The client timed out and asks again: the grade is not new, but it is not lost.
+        again = at("2030-12-01T09:12:00+00:00")
+        self.assertEqual(again["changes"]["new_grades"], [])
+        self.assertEqual([item["value"] for item in again["earlier_changes"][0]["new_grades"]], ["BA"])
+        self.assertIn("Son bir saatteki önceki özetlerde: 1 yeni not.", again["changes"]["headline"])
+        self.assertNotIn("earlier_changes", at("2030-12-01T10:11:00+00:00"))
+
     def test_mail_switch_is_respected(self) -> None:
         with patch.dict(os.environ, {"NINOVA_DISABLED_TOOLSETS": "mail"}), patch("ninova_mcp.mail_search.search") as search:
             result = digest.build_digest(self.app)
@@ -386,6 +403,11 @@ class DigestRegistrationTests(unittest.TestCase):
 
         self.assertNotIn("get_digest", REMOTE_TOOL_NAMES)
         self.assertIn("get_digest", STATEFUL_TOOL_NAMES)
+        # It changes nothing at İTÜ: clients may run it without asking.
+        from ninova_mcp.tool_registry import DESTRUCTIVE_TOOL_NAMES, OWN_MEMORY_TOOL_NAMES
+
+        self.assertIn("get_digest", OWN_MEMORY_TOOL_NAMES)
+        self.assertFalse(OWN_MEMORY_TOOL_NAMES & DESTRUCTIVE_TOOL_NAMES)
 
 
 if __name__ == "__main__":

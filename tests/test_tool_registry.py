@@ -185,7 +185,7 @@ class ToolRegistrationTests(unittest.TestCase):
                 self.registered[str(kwargs["name"])] = kwargs["annotations"]
 
         fake = FakeMcp()
-        register_tools(fake, NinovaMcpApp(), ["auth_status", "sync_all_courses", "submit_assignment"])
+        register_tools(fake, NinovaMcpApp(), ["auth_status", "sync_all_courses", "download_resource", "submit_assignment"])
 
         read = fake.registered["auth_status"]
         self.assertTrue(read.readOnlyHint)
@@ -193,7 +193,12 @@ class ToolRegistrationTests(unittest.TestCase):
         self.assertTrue(read.idempotentHint)
         self.assertTrue(read.openWorldHint)
 
-        stateful = fake.registered["sync_all_courses"]
+        # It writes only this program's own memory: read-only, but not idempotent.
+        own_memory = fake.registered["sync_all_courses"]
+        self.assertTrue(own_memory.readOnlyHint)
+        self.assertFalse(own_memory.idempotentHint)
+
+        stateful = fake.registered["download_resource"]
         self.assertFalse(stateful.readOnlyHint)
         self.assertFalse(stateful.destructiveHint)
         self.assertFalse(stateful.idempotentHint)

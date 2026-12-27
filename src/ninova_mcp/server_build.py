@@ -23,6 +23,7 @@ from .tool_registry import (
     KOVAN_DESTRUCTIVE_TOOL_NAMES,
     LOCAL_TOOL_NAMES,
     OBS_WRITE_TOOL_NAMES,
+    OWN_MEMORY_TOOL_NAMES,
     STATEFUL_TOOL_NAMES,
     TOOLS,
 )
@@ -126,7 +127,7 @@ def register_tools(
             description=shorten_description(meta.get("description"), write=name in STATEFUL_TOOL_NAMES),
             annotations=ToolAnnotations(
                 title=meta.get("title"),
-                readOnlyHint=name not in STATEFUL_TOOL_NAMES,
+                readOnlyHint=name not in STATEFUL_TOOL_NAMES or name in OWN_MEMORY_TOOL_NAMES,
                 destructiveHint=name in DESTRUCTIVE_TOOL_NAMES or name in KOVAN_DESTRUCTIVE_TOOL_NAMES
                 or name in CALDAV_DESTRUCTIVE_TOOL_NAMES,
                 idempotentHint=name not in STATEFUL_TOOL_NAMES,

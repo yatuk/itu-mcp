@@ -24,6 +24,7 @@ from bs4 import Tag
 
 from .cache import TtlCache, parse_ttl_seconds
 from .client import DEFAULT_HEADERS, DEFAULT_TIMEOUT, NinovaAuthError, NinovaError
+from .credentials import resolve_credentials
 from .http_security import request_with_safe_redirects, require_https_host, retry_transient_get
 from .parsing_common import clean_text, make_soup
 from .text_extract import MAX_EXTRACT_BYTES, extract_text_from_bytes
@@ -304,9 +305,9 @@ class PhysicsPoolClient:
     def login(self) -> None:
         with self._lock:
             self._signed_in = False
-            username = (self._username or os.getenv("NINOVA_USERNAME") or "").split("@", 1)[0].strip()
+            username = (self._username or resolve_credentials().username or "").split("@", 1)[0].strip()
             if not username:
-                raise PoolAccountAuthError("NINOVA_USERNAME is not set; the physics pool site needs the İTÜ username.")
+                raise PoolAccountAuthError("The physics pool site needs the İTÜ username. Run `itu-mcp setup` or set NINOVA_USERNAME.")
             number = str(self._student_number() or "").strip()
             if not _STUDENT_NUMBER_RE.match(number):
                 raise PoolAccountAuthError("The physics pool site needs the 9-digit student number. Set NINOVA_OBS_STUDENT_NUMBER.")

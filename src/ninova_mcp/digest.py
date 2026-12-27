@@ -66,6 +66,10 @@ MAX_DIFF_LINES = 10
 MAX_DIFF_LINE_CHARS = 240
 MAX_STORED_TEXT = 4000
 MAX_NEW_FILES = 20
+# What a digest reported is repeated this long as earlier_changes: a client can
+# time out before the answer arrives, or another client can ask a little later.
+EARLIER_CHANGES_MINUTES = 60
+MAX_EARLIER = 5
 # The answer is built after TOTAL_SECONDS at the latest. Requests stop a little
 # earlier, so a source that was read in part can still hand over what it has.
 TOTAL_SECONDS = 40.0
@@ -344,6 +348,24 @@ _SOURCE_LABELS = {
 }
 
 
+def _change_parts(changes: dict[str, Any]) -> list[str]:
+    return [
+        f"{len(changes[key]) + int(changes.get(key + '_omitted') or 0)} {label}"
+        for key, label in _HEADLINE_LABELS if changes.get(key)
+    ]
+
+
+def earlier_changes(previous: dict[str, Any] | None, now: str) -> list[dict[str, Any]]:
+    """What the digests of the last hour reported, newest first."""
+    moment = _moment(now)
+    kept = []
+    for item in (previous or {}).get("reported") or []:
+        at = _moment(item.get("digest_at"))
+        if moment is not None and at is not None and moment - at <= timedelta(minutes=EARLIER_CHANGES_MINUTES):
+            kept.append(item)
+    return kept[:MAX_EARLIER]
+
+
 def _age_text(minutes: int) -> str:
     if minutes < 120:
         return f"{minutes} dakikalık"
@@ -371,10 +393,7 @@ def headline(
     lead = f"{', '.join(missing)}; değişiklikler eksik olabilir. " if missing else ""
     if baseline:
         return lead + "İlk özet: karşılaştırma için kayıt alındı, değişiklikler bir sonraki çağrıdan itibaren görünür."
-    parts = [
-        f"{len(changes[key]) + int(changes.get(key + '_omitted') or 0)} {label}"
-        for key, label in _HEADLINE_LABELS if changes.get(key)
-    ]
+    parts = _change_parts(changes)
     if parts:
         return lead + ", ".join(parts)
     if sources and not any(item["status"] in {"ok", "partial"} for item in sources.values()):
@@ -1152,6 +1171,9 @@ def build_digest(
         if not baseline:
             sources[name]["baseline_created"] = True
 
+    earlier = earlier_changes(previous, now)
+    news = _change_parts(changes)
+    reported = [{"digest_at": now, "summary": ", ".join(news), **{key: value for key, value in changes.items() if value}}]
     save_digest_state(path, {
         "version": DIGEST_STATE_VERSION,
         "taken_at": now,
@@ -1159,6 +1181,7 @@ def build_digest(
         "source_read_at": {**read_at, **{name: now for name, item in sources.items() if item["status"] == "ok"}},
         "entries": entries,
         "files": known_files,
+        "reported": ((reported if news else []) + earlier)[:MAX_EARLIER],
     })
 
     recent = []
@@ -1186,8 +1209,12 @@ def build_digest(
         if sections.get(name, {}).get("errors"):
             summary[name] = sections[name]
 
+    title = headline(changes, baseline=baseline, sources=sources)
+    if earlier:
+        title += f" Son bir saatteki önceki özetlerde: {'; '.join(item['summary'] for item in earlier)}."
     return {
-        "changes": {"headline": headline(changes, baseline=baseline, sources=sources), **changes},
+        "changes": {"headline": title, **changes},
+        **({"earlier_changes": earlier} if earlier else {}),
         "baseline_created": baseline,
         "previous_digest_at": (previous or {}).get("taken_at"),
         "digest_at": now,

@@ -152,6 +152,14 @@ STATEFUL_TOOL_NAMES = {
     # Each call replaces the stored digest snapshot it compares against.
     "get_digest",
 }
+# These read İTÜ and write only this program's own memory of what it read, like
+# a cache. Nothing of the student's changes, so clients are told they only read:
+# otherwise Codex and Antigravity ask for approval before every "what is new",
+# and refuse the call where nobody can answer. A second call can give another
+# answer (get_digest compares with the last one), so they are not idempotent.
+OWN_MEMORY_TOOL_NAMES = frozenset({
+    "get_digest", "get_upcoming_deadlines", "get_week_overview", "sync_all_courses",
+})
 STATEFUL_TOOL_NAMES |= SEAT_WATCH_STATEFUL_TOOL_NAMES
 STATEFUL_TOOL_NAMES |= MAIL_WRITE_TOOL_NAMES
 STATEFUL_TOOL_NAMES |= OBS_WRITE_TOOL_NAMES
