@@ -5,8 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Literal
 
-from .client import NinovaAuthError, NinovaClient
+import requests
+
+from .client import NinovaAuthError, NinovaClient, NinovaError, SsoRedirectLoopError
 from .credentials import credentials_available
+from .http_security import UnsafeUrlError
 from .obs_client import ObsClient, ObsError
 from .tool_params import publish_parameter_schema
 
@@ -58,9 +61,19 @@ class SessionToolsMixin:
             status["obs"] = {"jwt_present": False, "error": str(exc)}
         return status
 
-    def refresh_session(self) -> dict[str, Any]:
+    def refresh_session(self, force: bool = False) -> dict[str, Any]:
+        """Check the session and sign in only if it is dead, or always with ``force``."""
         self.invalidate_caches()
-        session = self.client.login(force=True)
+        try:
+            if not force:
+                mark = self.client.session_mark()
+                if self._session_works():
+                    return {"authenticated": True, "renewed": False, "session": self.client.session_info()}
+                if self.client.use_newer_session(mark) and self._session_works():
+                    return {"authenticated": True, "renewed": True, "session": self.client.session_info()}
+            session = self.client.login(force=True)
+        except NinovaError as exc:
+            return self._failed_refresh(exc)
         if self._obs is not None:
             # A forced Ninova relogin does nothing for OBS-backed tools on
             # its own: ObsClient caches its JWT independently and, without
@@ -70,7 +83,30 @@ class SessionToolsMixin:
             self._obs._jwt_obtained_at = None
         return {
             "authenticated": True,
+            "renewed": True,
             "session": session,
+        }
+
+    def _session_works(self) -> bool:
+        """The Ninova dashboard opens and, if OBS is in use, it gives a new token. Never signs in."""
+        return self.client.session_works(settle=True) and (self._obs is None or self._obs._new_token_works())
+
+    def _failed_refresh(self, exc: NinovaError) -> dict[str, Any]:
+        cause = exc.__cause__
+        if isinstance(exc, SsoRedirectLoopError):
+            code = "sso_redirect_loop"
+        elif isinstance(cause, requests.RequestException) and not isinstance(cause, UnsafeUrlError):
+            code = "network_error"
+        else:
+            code = "login_failed"
+        return {
+            "authenticated": False,
+            "error_code": code,
+            "message": str(exc),
+            "retry_after_seconds": getattr(exc, "retry_after_seconds", None),
+            # A failed sign-in leaves the previous session in place. Without
+            # credentials there is no client, so there is none to ask.
+            "old_session_still_valid": self._client is not None and self._client.session_works(),
         }
 
     def obs_auth_status(self) -> dict[str, Any]:

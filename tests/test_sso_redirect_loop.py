@@ -70,6 +70,7 @@ class SsoRedirectLoopTests(unittest.TestCase):
             return session
 
         self.enterContext(patch.object(client, "_build_session", side_effect=build))
+        self.enterContext(patch("ninova_mcp.client._sleep"))
         return client, adapter
 
     @staticmethod
@@ -139,9 +140,9 @@ class SsoRedirectLoopTests(unittest.TestCase):
         with self.assertLogs("ninova_mcp.client", level="WARNING") as logs, self.assertRaises(NinovaError):
             client.get_html("/Sinif/1.2")
 
-        # Without the repeat limit each of the two attempts walks ten hops.
-        course_hops = [url for url in adapter.urls if "/Login.aspx" in url and "ninova" in url]
-        self.assertLess(len(course_hops), 10)
+        # The first try, two looks at the dashboard with the same cookies and the
+        # try after the fresh login. Without the repeat limit each walks ten hops.
+        self.assertEqual([line.count(" > ") for line in logs.output], [5, 5, 5, 5])
         self.assertIn("ninova.itu.edu.tr/Login.aspx > girisv3.itu.edu.tr/Login.aspx", logs.output[0])
         self.assertNotIn("subSessionId", "".join(logs.output))
         self.assertNotIn("ReturnUrl", "".join(logs.output))
