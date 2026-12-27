@@ -1,10 +1,11 @@
 """signature=true: the OBS signature on a plain mail or on the assistant's own HTML."""
 
 import asyncio
+import base64
 from email import message_from_bytes, policy
 
 import pytest
-from test_mail_signature import FakeObs, _png
+from test_mail_signature import FakeObs
 
 from ninova_mcp import mail_signature
 from ninova_mcp.app_mail import MailToolsMixin
@@ -13,6 +14,10 @@ from ninova_mcp.server_build import build_stdio_server
 
 HTML = "<html><body><p>Merhaba</p></body></html>"
 TO = ["hoca@itu.edu.tr"]
+# One pixel. Written out because Pillow is optional and not installed in CI.
+PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+)
 
 
 class App(MailToolsMixin):
@@ -29,7 +34,7 @@ def app(tmp_path, monkeypatch):
     folder = tmp_path / "downloads" / "mail-assets"
     folder.mkdir(parents=True)
     for name in mail_signature.LOGOS:
-        (folder / name).write_bytes(_png())
+        (folder / name).write_bytes(PNG)
     return App(tmp_path)
 
 

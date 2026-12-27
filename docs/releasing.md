@@ -13,6 +13,10 @@ A release changes the version in six places, in one commit (`chore: vX.Y.Z`):
 read from PyPI stays cached on GitHub for hours; `tests/test_release_pipeline.py` fails when it
 does not match `pyproject.toml`.
 
+Before pushing, run the suite the way CI does, in a new virtual environment with only
+`pip install . "pytest>=8"`. A working machine has optional packages (Pillow, keyring) that CI
+does not, and a test that needs one passes only there.
+
 ## What runs on a release
 
 | Workflow | Trigger | What it does | Write access |
