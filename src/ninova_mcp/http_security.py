@@ -24,6 +24,8 @@ import requests
 from urllib3.exceptions import LocationParseError
 from urllib3.util import parse_url
 
+from .time_budget import TimeBudgetExceeded, capped_timeout, remaining
+
 REDIRECT_STATUS_CODES = frozenset({301, 302, 303, 307, 308})
 DEFAULT_MAX_REDIRECTS = 10
 _BODY_KEYS = ("data", "files", "json")
@@ -236,6 +238,8 @@ def request_with_safe_redirects(
             raise UnsafeUrlError(
                 f"Refusing to send a request body to {current.host}."
             )
+        if remaining() is not None:
+            request_kwargs["timeout"] = capped_timeout(request_kwargs.get("timeout"))
         response = session.request(
             current_method,
             send_url,
@@ -311,6 +315,8 @@ def _is_transient_error(exc: Exception) -> bool:
     if isinstance(exc, requests.exceptions.SSLError):
         # A certificate problem does not go away by asking again.
         return False
+    if isinstance(exc, TimeBudgetExceeded):
+        return False
     return isinstance(exc, (requests.ConnectionError, requests.Timeout))
 
 
@@ -333,6 +339,9 @@ def retry_transient_get(
     if method.upper() != "GET":
         return send()
     started = _clock()
+    left = remaining()
+    if left is not None:
+        budget = min(budget, left)
     for delay in (*delays, None):
         try:
             response = send()
