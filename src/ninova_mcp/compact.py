@@ -6,6 +6,7 @@ import copy
 import os
 from typing import Any
 
+from .parsing_assignments import _allowed_extensions
 
 DEFAULT_COMPACT_LIST_LIMIT = 20
 DEFAULT_COMPACT_TEXT_CHARS = 800
@@ -60,6 +61,15 @@ def _truncate_str(value: str, limit: int) -> str:
     return value[: limit - 3] + "..."
 
 
+def _accepted_extensions(required_files: list[Any]) -> list[str]:
+    """The file types an assignment takes, e.g. ``[".pdf", ".zip"]``; unusual text is kept as written."""
+    accepted: list[str] = []
+    for item in required_files:
+        text = str(item.get("extensions") or "").strip() if isinstance(item, dict) else ""
+        accepted += _allowed_extensions(text) or ([text] if text else [])
+    return list(dict.fromkeys(accepted))
+
+
 def compact_value(
     value: Any,
     *,
@@ -67,7 +77,10 @@ def compact_value(
     text_chars: int = DEFAULT_COMPACT_TEXT_CHARS,
     link_limit: int = DEFAULT_COMPACT_LINK_LIMIT,
     depth: int = 0,
+    omitted: set[str] | None = None,
 ) -> Any:
+    """Shorten ``value``; the names of the fields left out are added to ``omitted``."""
+    omitted = set() if omitted is None else omitted
     if depth > 8:
         return value
 
@@ -77,7 +90,8 @@ def compact_value(
     if isinstance(value, list):
         items = value[: max(0, list_limit)]
         compacted = [
-            compact_value(item, list_limit=list_limit, text_chars=text_chars, link_limit=link_limit, depth=depth + 1)
+            compact_value(item, list_limit=list_limit, text_chars=text_chars, link_limit=link_limit, depth=depth + 1,
+                          omitted=omitted)
             for item in items
         ]
         if len(value) > list_limit:
@@ -91,6 +105,10 @@ def compact_value(
                 # Keep counts instead of huge nested blobs when possible.
                 if isinstance(item, list):
                     result[f"{key}_count"] = len(item)
+                    if key == "required_files":
+                        result["accepted_extensions"] = _accepted_extensions(item)
+                    if item:
+                        omitted.add(key)
                     continue
                 if isinstance(item, str) and len(item) > text_chars:
                     result[key] = _truncate_str(item, text_chars)
@@ -101,6 +119,8 @@ def compact_value(
                     result[key] = item
                     continue
                 if key in {"before", "after", "thread", "pages", "links", "text", "text_diff_preview"}:
+                    if item:
+                        omitted.add(key)
                     continue
             if key == "links" and isinstance(item, list):
                 result[key] = compact_value(
@@ -109,6 +129,7 @@ def compact_value(
                     text_chars=text_chars,
                     link_limit=link_limit,
                     depth=depth + 1,
+                    omitted=omitted,
                 )
                 if len(item) > link_limit:
                     result["links_omitted"] = len(item) - link_limit
@@ -122,6 +143,7 @@ def compact_value(
                 text_chars=text_chars,
                 link_limit=link_limit,
                 depth=depth + 1,
+                omitted=omitted,
             )
         return result
 
@@ -138,8 +160,11 @@ def maybe_compact(
     enabled = compact_default_enabled() if compact is None else bool(compact)
     if not enabled:
         return payload
-    result = compact_value(copy.deepcopy(payload), list_limit=list_limit, text_chars=text_chars)
+    omitted: set[str] = set()
+    result = compact_value(copy.deepcopy(payload), list_limit=list_limit, text_chars=text_chars, omitted=omitted)
     if isinstance(result, dict):
         result["compact"] = True
+        if omitted:
+            result["omitted_fields"] = sorted(omitted)
         return result
     return {"data": result, "compact": True}

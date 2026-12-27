@@ -211,8 +211,13 @@ def summarize_obs_attendance(
     rules: AttendanceRulesFile | None = None,
     course_rule: CourseAttendanceRule | None = None,
     ignore_before: date | None = None,
+    remembered: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build a short absence-risk summary.
+
+    A ratio is a share of the whole term, which OBS does not state: it is
+    applied only to ``remembered`` (``TermTotals.recall``), never to the hours
+    recorded so far. ``allowance_basis`` says which case it was.
 
     ITU practice often treats roughly 30% absence as the FF boundary for many
     courses. A course's own rule from attendance-rules.json (a ratio, a number
@@ -277,12 +282,15 @@ def summarize_obs_attendance(
 
     absence_pct = round(absent / total * 100.0, 2) if total else None
 
+    if remembered and remembered["term_hours"] < (total or 0):
+        remembered = None
+    term_hours = remembered["term_hours"] if remembered else None
     max_absent_allowed: int | None = None
     if rule.max_absent_hours is not None:
         max_absent_allowed = rule.max_absent_hours
-    elif rule.min_attended_sessions is None and total:
+    elif rule.min_attended_sessions is None and term_hours:
         # A small margin: 0.30 * 10 is 2.9999... in floating point.
-        max_absent_allowed = int(total * ratio + 1e-9)
+        max_absent_allowed = int(term_hours * ratio + 1e-9)
 
     remaining_absences: int | None = None
     over_limit: bool | None = None
@@ -296,8 +304,10 @@ def summarize_obs_attendance(
     if over_limit:
         risk, risk_tr = "critical", "kritik"
     elif remaining_absences is not None and total:
-        # within last ~5% of budget
-        if remaining_absences <= max(1, int(0.05 * total)):
+        # One more missed day uses up the allowance (as in the overview), or
+        # the last ~5% of the hours when the length of a day is not known.
+        day_hours = remembered["hours_per_class_day"] if remembered else None
+        if remaining_absences < 2 * day_hours if day_hours else remaining_absences <= max(1, int(0.05 * total)):
             risk, risk_tr = "warning", "dikkat"
         else:
             risk, risk_tr = "ok", "uygun"
@@ -324,8 +334,12 @@ def summarize_obs_attendance(
                 else f"Yaklasik %{int(ratio * 100)} sinirina"
             )
             summary_tr += f"{limit} gore en fazla {max_absent_allowed} devamsizlik; kalan hak {remaining_absences}."
+            if remembered and rule.max_absent_hours is None:
+                summary_tr += f" Dönem toplamı ({term_hours} saat) {remembered['read_on']} tarihli kayıttan alındı."
             if over_limit:
                 summary_tr += " Sinir asilmis olabilir; hocanin kurali dogrula."
+        else:
+            summary_tr += "Dönem toplamı bilinmediği için sınır ve kalan hak hesaplanamadı."
         if genel:
             summary_tr += f" Genel katilim: {genel}."
 
@@ -354,6 +368,8 @@ def summarize_obs_attendance(
         "max_absence_ratio_assumed": ratio,
         "max_absences_allowed": max_absent_allowed,
         "remaining_absences": remaining_absences,
+        "term_hours": term_hours,
+        "allowance_basis": "remembered_term" if remembered else "unknown_term_total",
         "over_limit": over_limit,
         "risk": risk,
         "risk_tr": risk_tr,
@@ -361,6 +377,9 @@ def summarize_obs_attendance(
         "summary_tr": summary_tr,
         "disclaimer_tr": f"Devamsizlik siniri derse gore degisebilir; bu ozet {rule_text} kullanir.",
     }
+    if remembered:
+        result["term_hours_read_on"] = remembered["read_on"]
+        result["term_hours_age_days"] = remembered["age_days"]
     if absences_over_limit:
         result["absences_over_limit"] = absences_over_limit
     if rule.min_attended_sessions is not None:

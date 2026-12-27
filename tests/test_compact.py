@@ -31,6 +31,19 @@ class CompactTests(unittest.TestCase):
         self.assertTrue(small["compact"])
         self.assertLessEqual(len(small["description"]), 50)
 
+    def test_accepted_types_stay_and_omitted_fields_are_named_once(self) -> None:
+        files = [{"description": "Rapor", "extensions": "*.pdf;*.jpeg"}, {"description": "Ek", "extensions": "*.pdf"}]
+        payload = {"assignments": [
+            {"title": "A", "required_files": files, "source_files": [{"name": "x"}], "upload_items": []},
+            {"title": "B", "required_files": [{"description": "Kod", "extensions": "Herhangi"}]},
+        ]}
+        result = maybe_compact(payload, compact=True)
+        first, second = result["assignments"]
+        self.assertEqual((first["accepted_extensions"], first["required_files_count"]), ([".pdf", ".jpeg"], 2))
+        self.assertEqual(second["accepted_extensions"], ["Herhangi"])
+        self.assertEqual(result["omitted_fields"], ["required_files", "source_files"])
+        self.assertNotIn("omitted_fields", maybe_compact({"count": 1}, compact=True))
+
     def test_env_default(self) -> None:
         payload = {"summary": "z" * 2000}
         with patch.dict(os.environ, {"NINOVA_COMPACT_DEFAULT": "1"}):

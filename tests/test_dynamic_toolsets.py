@@ -26,6 +26,7 @@ from ninova_mcp.toolsets import (
     TOOLSET_NAMES,
     TOOLSETS,
     ToolsetError,
+    enabled_toolsets,
 )
 
 _CLEARED = ("NINOVA_TOOLSETS", "NINOVA_DISABLED_TOOLSETS")
@@ -121,7 +122,8 @@ class DynamicToolsetsTests(unittest.TestCase):
         self.assertEqual(set(result["tools_added"]), library)
         self.assertFalse(result["already_enabled"])
         self.assertTrue(result["list_changed_sent"])
-        self.assertIn("NINOVA_TOOLSETS=default,library", result["note"])
+        self.assertEqual(result["persistent_setting"], "NINOVA_TOOLSETS=default,library")
+        self.assertIn("persistent_setting", result["note"])
         self.assertIn("restart the client", result["note"])
         self.assertLessEqual(library, set(session.tools_after))
         changed = [n for n in session.notifications if isinstance(n, types.ToolListChangedNotification)]
@@ -146,6 +148,19 @@ class DynamicToolsetsTests(unittest.TestCase):
             [n for n in session.notifications if isinstance(n, types.ToolListChangedNotification)]
         )
         self.assertEqual(session.tools_before, session.tools_after)
+
+    def test_persistent_setting_holds_everything_enabled_so_far(self) -> None:
+        calls = [("enable_toolset", {"name": "library"}), ("enable_toolset", {"name": "kovan"}),
+                 ("enable_toolset", {"name": "kovan"})]
+        second, again = (payload(r) for r in run_session(build_stdio_server(), calls).results[1:])
+        name, value = second["persistent_setting"].split("=")
+        self.assertEqual(name, "NINOVA_TOOLSETS")
+        self.assertEqual(set(enabled_toolsets({name: value})), {*DEFAULT_TOOLSETS, "library", "kovan"})
+        self.assertTrue(again["already_enabled"])
+        self.assertEqual(again["persistent_setting"], second["persistent_setting"])
+        os.environ["NINOVA_TOOLSETS"] = "ninova"
+        narrow = payload(run_session(build_stdio_server(), calls[:1]).results[0])
+        self.assertEqual(narrow["persistent_setting"], "NINOVA_TOOLSETS=core,ninova,library")
 
     def test_denied_group_is_refused(self) -> None:
         os.environ["NINOVA_DISABLED_TOOLSETS"] = "kovan"

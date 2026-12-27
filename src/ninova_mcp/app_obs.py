@@ -32,6 +32,7 @@ from .attendance_rules import (
     rules_path,
 )
 from .attendance_summary import course_reference, summarize_obs_attendance
+from .attendance_totals import TermTotals
 from .obs_tool_modes import select_kind_arguments
 from .tool_metadata.obs import OBS_DOWNLOAD_PROPERTIES, OBS_GET_PROPERTIES
 from .tool_params import publish_include_raw, publish_parameter_schema
@@ -47,6 +48,13 @@ def _reduced(payload: Any, include_raw: bool) -> Any:
     if include_raw or not isinstance(payload, dict):
         return payload
     return {**reduce_obs(payload), RAW_AVAILABLE_KEY: RAW_UNREDUCED}
+
+
+def _academic_status(payload: Any) -> Any:
+    """The reduced academic status, or a plain "not available" when OBS says it has none."""
+    if isinstance(payload, dict) and payload.get("resultCode") == "ERRAkademikDurum":
+        return {"available": False, "reason": "OBS bu program için akademik durum kaydı bulamadı."}
+    return reduce_obs(payload)
 
 
 def _class_reference(resolved_class: dict[str, Any]) -> dict[str, Any]:
@@ -254,13 +262,19 @@ class ObsRecordToolsMixin:
                 }
             else:
                 state_dir = getattr(self, "state_dir", None)
-                add_drop = AddDropEnd(getattr(self, "obs_public", None), datetime.now(tz=TURKIYE_TZ).date())
+                today = datetime.now(tz=TURKIYE_TZ).date()
+                add_drop = AddDropEnd(getattr(self, "obs_public", None), today)
+                term = resolved_class.get("semester") or {}
+                remembered = TermTotals(state_dir, today).recall(
+                    {"crn": resolved_class.get("crn"), "akademikDonemId": term.get("akademikDonemId")},
+                )
                 result["summary"] = summarize_obs_attendance(
                     attendance,
                     max_absence_ratio=max_absence_ratio,
                     course=resolved_class,
                     rules=load_attendance_rules(state_dir),
                     ignore_before=add_drop.get() if has_dated_sessions(payload) else None,
+                    remembered=remembered,
                 )
                 result["summary"]["attendance_rules_path"] = str(rules_path(state_dir))
         if not include_raw:
@@ -343,7 +357,7 @@ class ObsRecordToolsMixin:
         return {
             "program_id": pid,
             "summary": {key: value for key, value in summary.items() if key not in _GRADUATION_STATIC_NOTES},
-            "academic_status": reduce_obs(academic_status),
+            "academic_status": _academic_status(academic_status),
             "debts": reduce_obs(debts),
             RAW_AVAILABLE_KEY: raw_hint("graduation"),
         }

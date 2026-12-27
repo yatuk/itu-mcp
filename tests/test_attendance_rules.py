@@ -20,6 +20,7 @@ from ninova_mcp.attendance_rules import (
     is_internship_course,
     load_attendance_rules,
 )
+from ninova_mcp.attendance_totals import TermTotals
 from ninova_mcp.attendance_summary import session_marks, summarize_obs_attendance
 from ninova_mcp.server import NinovaMcpApp
 
@@ -93,7 +94,32 @@ class LimitTests(unittest.TestCase):
         self.assertEqual((summary["max_absences_allowed"], summary["remaining_absences"]), (12, 2))
         self.assertEqual(summary["max_absent_hours"], 12)
         default = summarize_obs_attendance(payload, course=course)
-        self.assertEqual(default["max_absences_allowed"], 12)  # 30% of 40
+        self.assertIsNone(default["max_absences_allowed"])  # 40 recorded hours are not the term
+
+    def test_obs_tool_sizes_the_limit_from_the_remembered_term(self) -> None:
+        row = {"sinifId": 5, "crn": "1", "bransKodu": "ZZT", "dersKodu": "322E", "dersAdiTR": "Sentetik", "kredi": 3}
+        with tempfile.TemporaryDirectory() as folder:
+            app = NinovaMcpApp.__new__(NinovaMcpApp)
+            app.state_dir = folder
+            app._obs = Mock()
+            app._obs.resolve_semester.return_value = {"akademikDonemId": 7}
+            app._obs.list_registered_courses.return_value = {"kayitSinifResultList": [row]}
+            app._obs.get_attendance.return_value = {
+                "sinifOgrenciYoklama": {"katilim": "24 / 33", "yoklamaHaftaListe": [{}]},
+            }
+            unknown = app.obs_get_attendance(course="ZZT 322E")["summary"]
+            self.assertEqual((unknown["max_absences_allowed"], unknown["remaining_absences"], unknown["risk"]),
+                             (None, None, "unknown"))
+            self.assertEqual(unknown["allowance_basis"], "unknown_term_total")
+            self.assertIn("hesaplanamadı", unknown["summary_tr"])
+            totals = TermTotals(folder, date(2026, 12, 14))
+            totals.remember({"akademikDonemId": 7, "crn": "1"}, 42, 3)
+            totals.save()
+            known = app.obs_get_attendance(course="ZZT 322E")["summary"]
+            self.assertEqual((known["max_absences_allowed"], known["remaining_absences"], known["risk"]),
+                             (12, 3, "warning"))
+            self.assertEqual((known["allowance_basis"], known["term_hours"], known["term_hours_read_on"]),
+                             ("remembered_term", 42, "2026-12-14"))
 
     def test_remaining_is_never_negative(self) -> None:
         payload = {"sinifOgrenciYoklama": {"katilim": "5 / 10", "yoklamaHaftaListe": [{}]}}
@@ -227,7 +253,8 @@ class PhysicsAuthorityTests(unittest.TestCase):
         # OBS alone would say the limit is used up.
         payload = {"sinifOgrenciYoklama": {"katilim": "2 / 6", "yoklamaHaftaListe": [{}]}}
         entry = overview.course_entry(
-            {"dersAdiTR": "Fizik II", "bransKodu": "FIZ", "dersKodu": "102E"}, payload, None, physics,
+            {"dersAdiTR": "Fizik II", "bransKodu": "FIZ", "dersKodu": "102E"}, payload,
+            {"weeks": [{"sessions": [{"absent_count": 1}]}] * 6}, physics,
             max_absence_ratio=0.3,
         )
         self.assertEqual(entry["obs"]["risk"], "critical")

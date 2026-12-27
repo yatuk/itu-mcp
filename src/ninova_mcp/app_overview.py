@@ -14,6 +14,7 @@ from .attendance_rules import (
     load_attendance_rules,
     rules_path,
 )
+from .attendance_totals import TermTotals
 from .obs_errors import ObsError
 from .pool_account import PoolAccountError
 
@@ -53,7 +54,8 @@ class OverviewToolsMixin:
     def _registered_now(self) -> list[dict[str, Any]]:
         term = self.obs.resolve_semester(None)
         rows = self.obs.list_registered_courses(term["akademikDonemId"]).get("kayitSinifResultList") or []
-        return [row for row in rows if isinstance(row, dict)]
+        # The term is part of the key under which a course's term total is kept.
+        return [{**row, "akademikDonemId": term["akademikDonemId"]} for row in rows if isinstance(row, dict)]
 
     def get_attendance_overview(self, max_absence_ratio: float = 0.30) -> dict[str, Any]:
         """Missed and remaining hours of every registered course, the riskiest first."""
@@ -89,6 +91,7 @@ class OverviewToolsMixin:
             except (PoolAccountError, ObsError) as exc:
                 errors.append({"source": "physics_pool", "error": str(exc)[:300]})
 
+        totals = TermTotals(state_dir, today)
         entries, starts = [], []
         for course in registered:
             crn = str(course.get("crn") or "")
@@ -109,10 +112,15 @@ class OverviewToolsMixin:
                         starts.append(str(grid["term_start"]))
                 except Exception as exc:
                     errors.append({"source": "ninova", "crn": crn, "error": str(exc)[:300]})
-            entries.append(attendance_overview.course_entry(
+            entry = attendance_overview.course_entry(
                 course, payload, grid, physics.get(crn), max_absence_ratio=float(ratio), rules=rules,
                 ignore_before=add_drop.get() if has_dated_sessions(payload) else None,
-            ))
+                remembered=totals.recall(course),
+            )
+            if entry["obs"].get("allowance_basis") == "term":
+                totals.remember(course, entry["obs"]["term_hours"], entry["obs"]["hours_per_class_day"])
+            entries.append(entry)
+        totals.save()
         entries.sort(key=lambda entry: attendance_overview.RISK_ORDER[entry["risk"]])
         return {
             "course_count": len(entries),
@@ -126,6 +134,8 @@ class OverviewToolsMixin:
             "note": (
                 "Each course's own limit comes from attendance-rules.json when it has one; otherwise "
                 f"{round(float(ratio) * 100)}% of the term's hours is assumed, and the instructor decides. "
+                "obs.allowance_basis says where the term's hours came from: term (Ninova now), remembered_term "
+                "(an earlier read, see term_hours_read_on) or unknown_term_total (a percentage limit cannot be calculated). "
                 "Hours not entered yet and sessions in the add/drop period are not counted as missed. "
                 "For FIZ courses the physics pool record is the authority when it is available "
                 "('attendance_source' says which record was used). Internship courses are listed "
