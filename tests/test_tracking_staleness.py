@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 from ninova_mcp.cache import TtlCache
 from ninova_mcp.server import NinovaMcpApp
-from ninova_mcp.tracking import SNAPSHOT_SCOPES, load_tracking_state, save_tracking_state
+from ninova_mcp.tracking import QUICK_SYNC_SCOPES, SNAPSHOT_SCOPES, load_tracking_state, save_tracking_state
 
 BASE = "https://ninova.itu.edu.tr"
 NOW = datetime.now(tz=UTC)
@@ -94,10 +94,33 @@ class UpcomingDeadlinesStalenessTests(StalenessCase):
         self.assertEqual(result["deadlines"][0]["course"]["code"], self.new_course["code"])
         self.assertEqual([item["code"] for item in result["courses_covered"]], [self.new_course["code"]])
 
-    def test_automatic_refresh_skips_the_file_inventories(self) -> None:
+    def test_a_refresh_is_a_quick_sync(self) -> None:
         self.seed(hours_ago=24 * 64)
         self.app.get_upcoming_deadlines()
-        self.assertFalse(self.app._collect_course_snapshot.call_args.kwargs["include_files"])
+        scopes = self.app._collect_course_snapshot.call_args.kwargs["scopes"]
+        self.assertLessEqual(set(QUICK_SYNC_SCOPES), set(scopes))
+        self.assertNotIn("message_board", scopes)
+
+    def test_nine_hours_are_too_old_even_when_the_refresh_fails(self) -> None:
+        self.seed(hours_ago=9, assignments=[assignment(self.old_course, due_in_days=2)])
+        self.app.list_courses.side_effect = RuntimeError("Synthetic login failure")
+        for _ in range(2):  # attempted, then skipped by the cooldown
+            result = self.app.get_upcoming_deadlines()
+            self.assertEqual((result["status"], result["stale"], result["count"]), ("stale_snapshot", True, 1))
+            self.assertIn("Synthetic login failure", result["message"])
+
+    def test_a_successful_refresh_does_not_block_the_next_one(self) -> None:
+        self.seed(hours_ago=9, courses=[self.new_course])
+        self.assertTrue(self.app.get_upcoming_deadlines()["refreshed"])
+        self.assertFalse(self.app._auto_refresh_is_cooling())
+
+    def test_a_sync_that_read_no_course_does_not_look_fresh(self) -> None:
+        self.seed(hours_ago=9, courses=[self.new_course])
+        self.app._collect_course_snapshot.side_effect = RuntimeError("Synthetic course page failure")
+        result = self.app.get_upcoming_deadlines()
+        self.assertFalse(result["refreshed"])
+        self.assertAlmostEqual(result["snapshot_age_hours"], 9, delta=0.1)
+        self.assertIn("Synthetic course page failure", result["refresh"]["error"])
 
     def test_failed_refresh_returns_the_old_data_flagged_as_stale(self) -> None:
         self.seed(hours_ago=24 * 64)
@@ -113,13 +136,13 @@ class UpcomingDeadlinesStalenessTests(StalenessCase):
         self.assertEqual(result["stale_after_hours"], 12)
 
     def test_fresh_snapshot_is_answered_without_a_refresh(self) -> None:
-        self.seed(hours_ago=1, assignments=[assignment(self.old_course, due_in_days=2)])
+        self.seed(hours_ago=0.4, assignments=[assignment(self.old_course, due_in_days=2)])
         result = self.app.get_upcoming_deadlines(days=14)
         self.app.list_courses.assert_not_called()
         self.assertEqual(result["status"], "ok")
         self.assertFalse(result["stale"])
         self.assertFalse(result["refreshed"])
-        self.assertAlmostEqual(result["snapshot_age_hours"], 1, delta=0.1)
+        self.assertAlmostEqual(result["snapshot_age_hours"], 0.4, delta=0.1)
         self.assertEqual(result["count"], 1)
         self.assertNotIn("message", result)
 
@@ -152,7 +175,7 @@ class UpcomingDeadlinesStalenessTests(StalenessCase):
         self.assertEqual(self.app.list_courses.call_count, 2)
 
     def test_snapshot_of_other_courses_than_the_cached_course_list_is_refreshed(self) -> None:
-        self.seed(hours_ago=1)
+        self.seed(hours_ago=0.4)
         self.app._course_cache = TtlCache(60)
         self.app._course_cache.set("courses", [self.new_course])
         result = self.app.get_upcoming_deadlines()
@@ -195,7 +218,7 @@ class UpcomingDeadlinesStalenessTests(StalenessCase):
         self.assertEqual([item["code"] for item in result["stale_courses"]], [self.old_course["code"]])
 
     def test_unread_assignment_list_is_reported_as_incomplete(self) -> None:
-        self.seed(hours_ago=1)
+        self.seed(hours_ago=0.4)
         state = load_tracking_state(self.app.tracking_state_path)
         entry = state["courses"][self.old_course["url"]]["snapshot"]
         entry["coverage"]["assignments"] = {"status": "failed", "reason": "fetch_or_parse_failed"}
@@ -228,6 +251,23 @@ class SiblingToolStalenessTests(StalenessCase):
         result = self.app.get_updates()
         self.assertEqual(result["status"], "no_snapshot")
         self.assertTrue(result["stale"])
+
+    def test_a_quick_sync_does_not_refresh_the_age_of_the_scopes_it_skips(self) -> None:
+        self.seed(hours_ago=13, courses=[self.new_course])
+        self.assertEqual(self.app.get_upcoming_deadlines()["status"], "ok")
+        self.app._resolve_course = Mock(return_value=self.new_course)
+        self.app._out = lambda payload, compact=False: payload
+        overview = self.app.get_course_overview(self.new_course["code"])
+        self.assertTrue(overview["stale"])
+        self.assertGreater(overview["snapshot_age_hours"], 12)
+        self.assertGreater(overview["quick_synced_at"], overview["synced_at"])
+        updates = self.app.get_updates()
+        self.assertEqual(updates["status"], "stale_snapshot")
+        self.assertGreater(updates["last_sync_at"], updates["last_full_sync_at"])
+        self.assertEqual(self.app.get_updates(entity_type="assignments")["status"], "ok")
+        self.app.sync_all_courses()
+        self.assertEqual(self.app.get_updates()["status"], "ok")
+        self.assertFalse(self.app.get_course_overview(self.new_course["code"])["stale"])
 
     def test_stored_course_overview_carries_its_age(self) -> None:
         self.seed(hours_ago=24 * 64)

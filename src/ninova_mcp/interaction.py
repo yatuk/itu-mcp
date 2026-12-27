@@ -43,6 +43,11 @@ INTERACTIVE_TOOL_NAMES = frozenset({
     "kovan_create_share_link",
     "sync_all_courses",
     "crawl_course",
+    "get_digest",
+    "get_upcoming_deadlines",
+    "get_week_overview",
+    "get_attendance_overview",
+    "get_grades_overview",
     "course_prerequisites",
     "obs_get_elective_group",
 })

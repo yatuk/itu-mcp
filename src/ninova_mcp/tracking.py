@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .parsing_assignments import _allowed_extensions
 from .private_io import write_private_text
 
 
@@ -15,6 +16,8 @@ MAX_UPDATE_HISTORY = 2000
 # A stored snapshot older than this is reported as stale. Twelve hours keeps a
 # same-day answer cheap and still catches an assignment announced overnight.
 DEFAULT_TRACKING_MAX_AGE_SECONDS = 12 * 3600.0
+# Deadlines and the digest refresh themselves with a quick sync past this age.
+QUICK_SYNC_MAX_AGE_SECONDS = 30 * 60.0
 
 # Metadata follows the fields in overview. Different entity types may share
 # one read, for example the active/past session lists.
@@ -26,6 +29,11 @@ ENTITY_SCOPES = {
     "past_remote_sessions": "remote_learning", "course_info": "info",
 }
 SNAPSHOT_SCOPES = tuple(dict.fromkeys((*ENTITY_SCOPES.values(), "sections")))
+# What a quick sync reads. Every other scope keeps its data and its coverage,
+# and its age is the age of the last full sync.
+QUICK_SYNC_SCOPES = ("announcements", "assignments", "grades", "class_files", "lesson_files")
+FILE_SCOPES = ("class_files", "lesson_files")
+NOT_SELECTED = "not_read_by_quick_sync"
 
 
 def utc_now_iso() -> str:
@@ -42,6 +50,24 @@ def _age_hours(stamp: Any, now: datetime) -> float | None:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=UTC)
     return round(max(0.0, (now - parsed).total_seconds()) / 3600, 2)
+
+
+def full_sync_time(record: dict[str, Any], stamp: str = "synced_at") -> str | None:
+    """When every scope was last read: a course entry's, or the whole state's with ``last_sync_at``.
+
+    A record written before quick syncs existed has no separate time; its only
+    sync was a full one.
+    """
+    key = "last_full_sync_at" if stamp == "last_sync_at" else "full_synced_at"
+    return record.get(key, record.get(stamp))
+
+
+def accepted_extensions(assignment: dict[str, Any]) -> list[str]:
+    """File types an assignment accepts, from its stored detail page; empty when not known."""
+    return list(dict.fromkeys(
+        extension for item in assignment.get("required_files") or []
+        for extension in _allowed_extensions(item.get("extensions"))
+    ))
 
 
 def course_reference(course: dict[str, Any]) -> dict[str, Any]:
@@ -121,8 +147,11 @@ def snapshot_freshness(
     *,
     max_age_seconds: float,
     now: datetime | None = None,
+    full: bool = False,
 ) -> dict[str, Any]:
     """Describe how old the stored tracking state is.
+
+    ``full`` judges the scopes a quick sync does not read, by the last full sync.
 
     ``stale`` is true when there has been no sync, when the last sync is older
     than ``max_age_seconds``, or when any tracked course was last read longer
@@ -130,27 +159,29 @@ def snapshot_freshness(
     """
     moment = now or datetime.now(tz=UTC)
     limit_hours = max_age_seconds / 3600
-    age = _age_hours(state.get("last_sync_at"), moment)
+    last_sync = full_sync_time(state, "last_sync_at") if full else state.get("last_sync_at")
+    age = _age_hours(last_sync, moment)
     stale_courses: list[dict[str, Any]] = []
     for entry in (state.get("courses") or {}).values():
         if entry.get("past_term_skipped"):
             # Deliberately not reread by sync_all_courses: its age is expected.
             continue
-        course_age = _age_hours(entry.get("synced_at"), moment)
+        synced_at = full_sync_time(entry) if full else entry.get("synced_at")
+        course_age = _age_hours(synced_at, moment)
         if course_age is None or course_age > limit_hours:
             stale_courses.append({
                 **course_reference(entry.get("course") or {}),
-                "synced_at": entry.get("synced_at"),
+                "synced_at": synced_at,
                 "age_hours": course_age,
             })
     snapshot_stale = age is None or age > limit_hours
     return {
-        "status": "no_snapshot" if age is None else "stale_snapshot" if snapshot_stale or stale_courses else "ok",
+        "status": "no_snapshot" if age is None and not state.get("last_sync_at") else "stale_snapshot" if snapshot_stale or stale_courses else "ok",
         "stale": snapshot_stale or bool(stale_courses),
         "snapshot_stale": snapshot_stale,
         "snapshot_age_hours": age,
         "stale_after_hours": round(limit_hours, 2),
-        "last_sync_at": state.get("last_sync_at"),
+        "last_sync_at": last_sync,
         "stale_courses": stale_courses,
     }
 
@@ -160,6 +191,7 @@ def load_tracking_state(path: Path) -> dict[str, Any]:
         return {
             "version": TRACKING_STATE_VERSION,
             "last_sync_at": None,
+            "last_full_sync_at": None,
             "courses": {},
             "updates": [],
         }
@@ -175,12 +207,14 @@ def load_tracking_state(path: Path) -> dict[str, Any]:
         return {
             "version": TRACKING_STATE_VERSION,
             "last_sync_at": None,
+            "last_full_sync_at": None,
             "courses": {},
             "updates": [],
         }
     return {
         "version": document.get("version", TRACKING_STATE_VERSION),
         "last_sync_at": document.get("last_sync_at"),
+        "last_full_sync_at": full_sync_time(document, "last_sync_at"),
         "courses": document.get("courses", {}),
         "updates": document.get("updates", []),
         "enrollment_coverage": document.get("enrollment_coverage", {"status": "unknown"}),
@@ -307,6 +341,12 @@ def merge_course_snapshot(previous: dict[str, Any] | None, current: dict[str, An
     merged["coverage"] = {}
     for scope in SNAPSHOT_SCOPES:
         observation = copy.deepcopy(scope_observation(current, scope))
+        if observation.get("reason") == NOT_SELECTED and previous is not None:
+            # Not attempted: neither the data nor what is known about its last read changes.
+            if scope in previous.get("overview", {}):
+                merged["overview"][scope] = copy.deepcopy(previous["overview"][scope])
+            merged["coverage"][scope] = copy.deepcopy(scope_observation(previous, scope))
+            continue
         if observation["status"] == "complete":
             observation["baseline_complete"] = True
             observation["last_complete_at"] = current.get("captured_at") or utc_now_iso()

@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import contextvars
 import os
+import threading
 import time
+from collections.abc import Collection, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Callable
@@ -18,6 +22,7 @@ from .client import NinovaClient, NinovaError
 from .parsing import (
     extract_announcements_list,
     extract_attendance,
+    extract_assignment_detail,
     extract_assignments_list,
     extract_course_sections,
     extract_gradebook,
@@ -32,9 +37,15 @@ from .parsing import (
 )
 from .tracking import (
     DEFAULT_TRACKING_MAX_AGE_SECONDS,
+    ENTITY_SCOPES,
+    NOT_SELECTED,
+    QUICK_SYNC_MAX_AGE_SECONDS,
+    QUICK_SYNC_SCOPES,
     TRACKING_STATE_VERSION,
+    accepted_extensions,
     course_reference,
     diff_course_snapshots,
+    full_sync_time,
     has_complete_baseline,
     load_tracking_state,
     merge_course_snapshot,
@@ -48,10 +59,21 @@ from .tracking import (
 )
 from .tracking_coverage import coverage, scope_coverage
 
-# After an automatic refresh, successful or not, the next one waits this long.
-# A course page that keeps failing, or a login that keeps being refused, must
+# After an automatic refresh that failed, or left a course unread, the next one
+# waits this long. A course page that keeps failing, or a login that keeps being refused, must
 # not turn every deadline question into another crawl.
 AUTO_REFRESH_COOLDOWN_SECONDS = 600.0
+MAX_PARALLEL_READS = 4
+# Kept from an assignment's own page; the list page has none of them.
+ASSIGNMENT_DETAIL_KEYS = ("description", "source_files", "required_files")
+# One reader-and-writer of the tracking state at a time. A digest that ran out
+# of time may still have a sync finishing when the next tool call starts.
+_TRACKING_LOCK = threading.RLock()
+
+
+def quick_sync_max_age_seconds() -> float:
+    """Age after which deadlines and the digest read Ninova again; a shorter operator limit wins."""
+    return min(QUICK_SYNC_MAX_AGE_SECONDS, tracking_max_age_seconds())
 
 
 def tracking_max_age_seconds() -> float:
@@ -85,10 +107,15 @@ class TrackingToolsMixin:
             if existing:
                 snapshot = existing["snapshot"]
                 snapshot["source"] = "tracked_state"
+                # The overview holds every scope, so it is as old as its last full sync.
+                quick_synced_at = existing.get("synced_at") or snapshot.get("captured_at")
+                full_synced_at = existing.get("full_synced_at", quick_synced_at)
                 freshness = snapshot_freshness(
-                    {"last_sync_at": existing.get("synced_at") or snapshot.get("captured_at"), "courses": {}},
-                    max_age_seconds=tracking_max_age_seconds(),
+                    {"last_sync_at": full_synced_at, "courses": {}}, max_age_seconds=tracking_max_age_seconds(),
                 )
+                if quick_synced_at != full_synced_at:
+                    snapshot["quick_synced_at"] = quick_synced_at
+                    snapshot["quick_synced_scopes"] = list(QUICK_SYNC_SCOPES)
                 snapshot["synced_at"] = freshness["last_sync_at"]
                 snapshot["snapshot_age_hours"] = freshness["snapshot_age_hours"]
                 snapshot["stale_after_hours"] = freshness["stale_after_hours"]
@@ -150,6 +177,26 @@ class TrackingToolsMixin:
             "course, or, when OBS can be read, when neither its CRN nor its code is registered this term."
         ))] = False,
     ) -> dict[str, Any]:
+        return self._sync_courses(
+            include_files=include_files, file_max_depth=file_max_depth, course_limit=course_limit,
+            include_assignment_details=include_assignment_details, include_past_terms=include_past_terms,
+        )
+
+    def _sync_courses(self, **options: Any) -> dict[str, Any]:
+        with _TRACKING_LOCK:
+            return self._sync_courses_locked(**options)
+
+    def _sync_courses_locked(
+        self,
+        *,
+        scopes: Collection[str] | None = None,
+        include_files: bool = True,
+        file_max_depth: int = 3,
+        course_limit: int | None = None,
+        include_assignment_details: bool = False,
+        include_past_terms: bool = False,
+    ) -> dict[str, Any]:
+        """Read the courses and store what changed; ``scopes`` limits it to a quick sync."""
         enrollment = self.list_courses(refresh=True)
         courses = enrollment["courses"]
         observed_enrollment = dict(enrollment.get("enrollment_coverage") or coverage("unknown", "missing_coverage"))
@@ -187,16 +234,50 @@ class TrackingToolsMixin:
             observed_enrollment["baseline_complete"] = True
             observed_enrollment["last_complete_at"] = previous_enrollment.get("last_complete_at") or state.get("last_sync_at")
 
+        def is_skipped(course: dict[str, Any]) -> bool:
+            url = course["url"]
+            return (url in past_terms and url in state["courses"]) or url in not_registered
+
+        def read(course: dict[str, Any], wanted: Collection[str] | None) -> dict[str, Any]:
+            return self._collect_course_snapshot(
+                course,
+                include_files=include_files,
+                file_max_depth=file_max_depth,
+                include_assignment_details=include_assignment_details,
+                scopes=wanted,
+            )
+
+        def wanted_scopes(course: dict[str, Any]) -> Collection[str] | None:
+            known = (state["courses"].get(course["url"]) or {}).get("snapshot") or {}
+            if scopes is None or has_complete_baseline(scope_observation(known, "info")):
+                return scopes
+            # The class info names the term, which tells a past course apart. Read once.
+            return {*scopes, "info"}
+
         from .interaction import progress_steps
 
         steps = progress_steps(len(courses))
+        outcomes: dict[str, dict[str, Any] | Exception] = {}
+        with ThreadPoolExecutor(max_workers=MAX_PARALLEL_READS, thread_name_prefix="ninova-sync") as pool:
+            reads = {
+                course["url"]: pool.submit(contextvars.copy_context().run, read, course, wanted_scopes(course))
+                for course in courses if not is_skipped(course)
+            }
+            # Results are taken, and progress is reported, here and in course order.
+            for course in courses:
+                steps.advance(
+                    f"Ders eşitleniyor ({steps.done + 1}/{len(courses)}): "
+                    f"{course.get('code') or course.get('title') or 'ders'}"
+                )
+                if course["url"] in reads:
+                    try:
+                        outcomes[course["url"]] = reads[course["url"]].result()
+                    except Exception as exc:
+                        outcomes[course["url"]] = exc
+
         for course in courses:
-            steps.advance(
-                f"Ders eşitleniyor ({steps.done + 1}/{len(courses)}): "
-                f"{course.get('code') or course.get('title') or 'ders'}"
-            )
             stored = course["url"] in state["courses"]
-            if (course["url"] in past_terms and stored) or course["url"] in not_registered:
+            if is_skipped(course):
                 signal = "stored_term" if course["url"] in past_terms and stored else "obs_registration"
                 marker = {"term": past_terms.get(course["url"]), "at": synced_at, "signal": signal}
                 if stored:
@@ -207,15 +288,9 @@ class TrackingToolsMixin:
                 skipped_past.append({**course_reference(course), "term": marker["term"], "signal": signal})
                 continue
             skipped_courses.pop(course["url"], None)
-            try:
-                snapshot = self._collect_course_snapshot(
-                    course,
-                    include_files=include_files,
-                    file_max_depth=file_max_depth,
-                    include_assignment_details=include_assignment_details,
-                )
-            except Exception as exc:
-                errors.append({"course": course, "error": str(exc)})
+            snapshot = outcomes[course["url"]]
+            if isinstance(snapshot, Exception):
+                errors.append({"course": course, "error": str(snapshot) or type(snapshot).__name__})
                 continue
 
             previous_entry = state["courses"].get(course["url"])
@@ -248,6 +323,7 @@ class TrackingToolsMixin:
             state["courses"][course["url"]] = {
                 "course": course,
                 "synced_at": synced_at,
+                "full_synced_at": synced_at if scopes is None else full_sync_time(previous_entry or {}),
                 "snapshot": snapshot,
             }
             course_results.append(
@@ -282,7 +358,10 @@ class TrackingToolsMixin:
                 }
             )
 
-        state["last_sync_at"] = synced_at
+        # When not one course could be read, the stored data is as old as before.
+        if course_results or not outcomes:
+            state["last_full_sync_at"] = synced_at if scopes is None else full_sync_time(state, "last_sync_at")
+            state["last_sync_at"] = synced_at
         state["version"] = TRACKING_STATE_VERSION
         state["enrollment_coverage"] = observed_enrollment
         state["skipped_courses"] = skipped_courses
@@ -345,13 +424,19 @@ class TrackingToolsMixin:
         total = len(updates)
         matching = updates
         updates = updates[: max(1, min(limit, 500))]
-        freshness = snapshot_freshness(state, max_age_seconds=tracking_max_age_seconds())
+        # A quick sync does not look at the message board, the class info and so on.
+        quick = entity_type is not None and any(
+            normalize_lookup_text(name) == normalize_lookup_text(entity_type) and scope in QUICK_SYNC_SCOPES
+            for name, scope in ENTITY_SCOPES.items()
+        )
+        freshness = snapshot_freshness(state, max_age_seconds=tracking_max_age_seconds(), full=not quick)
         result: dict[str, Any] = {
             "status": freshness["status"],
             "stale": freshness["stale"],
             "snapshot_age_hours": freshness["snapshot_age_hours"],
             "stale_after_hours": freshness["stale_after_hours"],
             "last_sync_at": state["last_sync_at"],
+            "last_full_sync_at": full_sync_time(state, "last_sync_at"),
             "count": len(updates),
             "total_count": total,
             "updates": updates,
@@ -370,8 +455,9 @@ class TrackingToolsMixin:
             )
         elif freshness["stale"]:
             result["message"] = (
-                "The change history ends at the last sync and that sync is older than the staleness "
-                "limit (see snapshot_age_hours and stale_courses). Nothing after it is listed. "
+                "The last sync that read everything is older than the staleness limit (see "
+                "snapshot_age_hours, last_full_sync_at and stale_courses). Announcements, assignments, "
+                "grades and files may be newer (last_sync_at); nothing after that is listed. "
                 "Call sync_all_courses to detect newer changes; do not report these as recent."
             )
         return result
@@ -385,7 +471,7 @@ class TrackingToolsMixin:
             "They are left out by default."
         ))] = False,
     ) -> dict[str, Any]:
-        max_age = tracking_max_age_seconds()
+        max_age = quick_sync_max_age_seconds()
         state = self._load_tracking_state_document()
         freshness = snapshot_freshness(state, max_age_seconds=max_age)
         course_set = self._tracked_course_set_check(state)
@@ -403,29 +489,29 @@ class TrackingToolsMixin:
         refresh_info: dict[str, Any] | None = None
         if reason is not None:
             refresh_info = {"attempted": False, "reason": reason, "ok": False}
-            last_attempt = getattr(self, "_tracking_auto_refresh_at", None)
-            if not refresh and last_attempt is not None and time.monotonic() - last_attempt < AUTO_REFRESH_COOLDOWN_SECONDS:
+            if not refresh and self._auto_refresh_is_cooling():
                 refresh_info["skipped"] = "recent_automatic_refresh"
                 refresh_info["retry_after_seconds"] = AUTO_REFRESH_COOLDOWN_SECONDS
+                if self._tracking_refresh_error:
+                    refresh_info["error"] = self._tracking_refresh_error
             else:
                 refresh_info["attempted"] = True
-                if not refresh:
-                    self._tracking_auto_refresh_at = time.monotonic()
+                self._tracking_auto_refresh_at = time.monotonic()
+                unread: list[dict[str, Any]] = []
                 try:
-                    # An automatic refresh reads everything except the file
-                    # inventories, which deadlines do not need and which are
-                    # most of a crawl. The stored inventories are kept.
-                    synced = (
-                        self.sync_all_courses(include_past_terms=include_past_terms) if refresh
-                        else self.sync_all_courses(include_files=False, include_past_terms=include_past_terms)
-                    )
+                    synced = self._sync_courses(scopes=QUICK_SYNC_SCOPES, include_past_terms=include_past_terms)
                 except Exception as exc:
                     refresh_info["error"] = str(exc) or type(exc).__name__
                 else:
-                    refresh_info["ok"] = True
-                    refresh_info["full_sync"] = bool(refresh)
-                    refresh_info["course_count"] = synced.get("course_count")
-                    refresh_info["error_count"] = len(synced.get("errors") or [])
+                    # A course that could not be read at all has an error without a scope.
+                    unread = [error for error in synced["errors"] if "scope" not in error]
+                    refresh_info["ok"] = bool(synced["course_count"]) or not unread
+                    refresh_info["full_sync"] = False
+                    refresh_info["course_count"] = synced["course_count"]
+                    refresh_info["error_count"] = len(synced["errors"])
+                    if not refresh_info["ok"]:
+                        refresh_info["error"] = unread[0]["error"]
+                self._tracking_refresh_error = refresh_info.get("error")
                 state = self._load_tracking_state_document()
                 freshness = snapshot_freshness(state, max_age_seconds=max_age)
                 course_set = self._tracked_course_set_check(state)
@@ -441,7 +527,41 @@ class TrackingToolsMixin:
                     freshness["stale"] = freshness["snapshot_stale"] or bool(freshness["stale_courses"])
                     freshness["status"] = "stale_snapshot" if freshness["stale"] else "ok"
                     course_set["differs"] = bool(course_set["missing_from_snapshot"])
+                if refresh_info["ok"] and not unread and not freshness["stale"] and not course_set.get("differs"):
+                    self._tracking_auto_refresh_at = None
+        return self._deadline_report(
+            days=days, include_past_terms=include_past_terms, state=state, freshness=freshness,
+            course_set=course_set, refresh_info=refresh_info,
+        )
 
+    # Set by a refresh; class attributes because some callers build the app without __init__.
+    _tracking_auto_refresh_at: float | None = None
+    _tracking_refresh_error: str | None = None
+
+    def _auto_refresh_is_cooling(self) -> bool:
+        last_attempt = self._tracking_auto_refresh_at
+        return last_attempt is not None and time.monotonic() - last_attempt < AUTO_REFRESH_COOLDOWN_SECONDS
+
+    def _stored_deadlines(self, days: int, include_past_terms: bool, error: str) -> dict[str, Any]:
+        """The deadlines already stored, without a request, for a refresh that did not finish."""
+        state = self._load_tracking_state_document()
+        return self._deadline_report(
+            days=days, include_past_terms=include_past_terms, state=state,
+            freshness=snapshot_freshness(state, max_age_seconds=quick_sync_max_age_seconds()),
+            course_set=self._tracked_course_set_check(state),
+            refresh_info={"attempted": True, "reason": "requested", "ok": False, "error": error},
+        )
+
+    def _deadline_report(
+        self,
+        *,
+        days: int,
+        include_past_terms: bool,
+        state: dict[str, Any],
+        freshness: dict[str, Any],
+        course_set: dict[str, Any],
+        refresh_info: dict[str, Any] | None,
+    ) -> dict[str, Any]:
         deadline_items: list[dict[str, Any]] = []
         incomplete_courses: list[dict[str, Any]] = []
         now = datetime.now(tz=UTC)
@@ -476,6 +596,7 @@ class TrackingToolsMixin:
                 due_at = datetime.fromisoformat(submission_end_iso).astimezone(UTC)
                 if due_at.timestamp() < now.timestamp() or due_at.timestamp() > upper_bound:
                     continue
+                extensions = accepted_extensions(assignment)
                 requested_file_count = assignment.get("requested_file_count") or 0
                 uploaded_file_count = assignment.get("uploaded_file_count") or 0
                 deadline_items.append(
@@ -488,23 +609,22 @@ class TrackingToolsMixin:
                         "requested_file_count": requested_file_count,
                         "uploaded_file_count": uploaded_file_count,
                         "is_fully_uploaded": requested_file_count <= uploaded_file_count,
+                        **({"accepted_extensions": extensions} if extensions else {}),
                     }
                 )
 
         deadline_items.sort(key=lambda item: item["submission_end_iso"])
         enrollment_status = (state.get("enrollment_coverage") or {}).get("status") or "unknown"
         course_set_differs = bool(course_set.pop("differs", False))
+        refresh_failed = refresh_info is not None and not refresh_info["ok"]
         problems: list[str] = []
         if freshness["status"] == "no_snapshot":
             status = "no_snapshot"
             problems.append("No snapshot of the courses could be stored.")
-        elif freshness["stale"] or course_set_differs:
+        elif freshness["stale"] or course_set_differs or refresh_failed:
             status = "stale_snapshot"
-            if freshness["snapshot_stale"]:
-                problems.append(
-                    f"The snapshot is {freshness['snapshot_age_hours']} hours old "
-                    f"(limit {freshness['stale_after_hours']})."
-                )
+            if freshness["snapshot_stale"] or refresh_failed:
+                problems.append(f"The snapshot is {freshness['snapshot_age_hours']} hours old and was not refreshed.")
             if freshness["stale_courses"]:
                 problems.append(
                     f"{len(freshness['stale_courses'])} course(s) were not read by the last sync (stale_courses)."
@@ -527,7 +647,8 @@ class TrackingToolsMixin:
             "status": status,
             "stale": status in {"no_snapshot", "stale_snapshot"},
             "snapshot_age_hours": freshness["snapshot_age_hours"],
-            "stale_after_hours": freshness["stale_after_hours"],
+            "stale_after_hours": round(tracking_max_age_seconds() / 3600, 2),
+            "refresh_after_hours": freshness["stale_after_hours"],
             "last_sync_at": state["last_sync_at"],
             "refreshed": bool(refresh_info and refresh_info["ok"]),
             "days": max(1, min(days, 180)),
@@ -578,6 +699,37 @@ class TrackingToolsMixin:
             self, since=since, days=days, refresh=refresh,
             include_mail=include_mail, include_past_terms=include_past_terms,
         )
+
+    def _read_assignment_details(self, urls: Iterable[str]) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
+        """Read assignments' own pages, one request each, and keep them in the tracking state.
+
+        Returns the details and the errors by URL. A later sync keeps what is
+        stored, so an assignment needs this once, and again only when it was edited.
+        """
+        def read(url: str) -> dict[str, Any]:
+            html, response = self.client.get_html(url)
+            detail = extract_assignment_detail(html, response.url, base_url=self.client.base_url)
+            if not (detail.get("description") or detail.get("required_files") or detail.get("submission_end")):
+                raise NinovaError("assignment_page_not_recognized")
+            return {key: detail.get(key) for key in ASSIGNMENT_DETAIL_KEYS}
+
+        details: dict[str, dict[str, Any]] = {}
+        errors: dict[str, str] = {}
+        with ThreadPoolExecutor(max_workers=MAX_PARALLEL_READS, thread_name_prefix="ninova-detail") as pool:
+            reads = {url: pool.submit(contextvars.copy_context().run, read, url) for url in urls}
+            for url, future in reads.items():
+                try:
+                    details[url] = future.result()
+                except Exception as exc:
+                    errors[url] = str(exc) or type(exc).__name__
+        if details:
+            with _TRACKING_LOCK:
+                state = self._load_tracking_state_document()
+                for entry in state["courses"].values():
+                    for item in entry["snapshot"]["overview"]["assignments"]:
+                        item.update(details.get(item.get("url"), {}))
+                self._save_tracking_state_document(state)
+        return details, errors
 
     def _tracked_course_set_check(self, state: dict[str, Any]) -> dict[str, Any]:
         """Compare the tracked courses with the cached course list, without a request.
@@ -631,15 +783,21 @@ class TrackingToolsMixin:
         include_files: bool,
         file_max_depth: int,
         include_assignment_details: bool = False,
+        scopes: Collection[str] | None = None,
     ) -> dict[str, Any]:
+        """Read a course; with ``scopes``, only those, and the rest is marked ``NOT_SELECTED``."""
         errors: list[dict[str, str]] = []
         observations: dict[str, dict[str, Any]] = {}
 
-        course_html, course_response = self.client.get_html(course["url"])
-        sections = extract_course_sections(course_html, course_response.url, base_url=self.client.base_url)
-        observations["sections"] = coverage("complete") if sections else coverage("unknown", "course_sections_not_recognized")
-        if not sections:
-            errors.append({"scope": "sections", "path": course["url"], "error": "course_sections_not_recognized"})
+        sections: list[dict[str, Any]] = []
+        if scopes is None or "sections" in scopes:
+            course_html, course_response = self.client.get_html(course["url"])
+            sections = extract_course_sections(course_html, course_response.url, base_url=self.client.base_url)
+            observations["sections"] = coverage("complete") if sections else coverage("unknown", "course_sections_not_recognized")
+            if not sections:
+                errors.append({"scope": "sections", "path": course["url"], "error": "course_sections_not_recognized"})
+        else:
+            observations["sections"] = coverage("skipped", NOT_SELECTED)
 
         info = self._safe_extract_course_payload(
             course["url"] + "/SinifBilgileri",
@@ -657,6 +815,7 @@ class TrackingToolsMixin:
             errors=errors,
             error_scope="info",
             observations=observations,
+            scopes=scopes,
         )
 
         announcements = self._safe_extract_course_payload(
@@ -668,6 +827,7 @@ class TrackingToolsMixin:
             errors=errors,
             error_scope="announcements",
             observations=observations,
+            scopes=scopes,
         )["announcements"][:200]
         for item in announcements:
             item["published_at_iso"] = ninova_datetime_iso(item.get("published_at"))
@@ -681,6 +841,7 @@ class TrackingToolsMixin:
             errors=errors,
             error_scope="assignments",
             observations=observations,
+            scopes=scopes,
         )["assignments"][:200]
         if include_assignment_details:
             detailed = []
@@ -699,6 +860,9 @@ class TrackingToolsMixin:
 
         files: dict[str, list[dict[str, Any]]] = {"class_files": [], "lesson_files": []}
         for scope, path in (("class_files", "/SinifDosyalari"), ("lesson_files", "/DersDosyalari")):
+            if scopes is not None and scope not in scopes:
+                observations[scope] = coverage("skipped", NOT_SELECTED)
+                continue
             observations[scope] = coverage("skipped", "include_files_false")
             if not include_files:
                 continue
@@ -718,6 +882,7 @@ class TrackingToolsMixin:
             errors=errors,
             error_scope="grades",
             observations=observations,
+            scopes=scopes,
         )
 
         message_board = self._safe_extract_course_payload(
@@ -727,6 +892,7 @@ class TrackingToolsMixin:
             errors=errors,
             error_scope="message_board",
             observations=observations,
+            scopes=scopes,
         )
 
         attendance = self._safe_extract_course_payload(
@@ -744,6 +910,7 @@ class TrackingToolsMixin:
             errors=errors,
             error_scope="attendance",
             observations=observations,
+            scopes=scopes,
         )
 
         remote_learning = self._safe_extract_course_payload(
@@ -759,7 +926,12 @@ class TrackingToolsMixin:
             errors=errors,
             error_scope="remote_learning",
             observations=observations,
+            scopes=scopes,
         )
+
+        if scopes is not None and all(observations[scope]["status"] == "failed" for scope in scopes):
+            # A full read of an unreachable course already failed on its front page.
+            raise NinovaError(errors[0]["error"] if errors else "course_not_read")
 
         return {
             "course": course,
@@ -790,7 +962,11 @@ class TrackingToolsMixin:
         errors: list[dict[str, str]],
         error_scope: str,
         observations: dict[str, dict[str, Any]],
+        scopes: Collection[str] | None = None,
     ) -> dict[str, Any]:
+        if scopes is not None and error_scope not in scopes:
+            observations[error_scope] = coverage("skipped", NOT_SELECTED)
+            return default
         try:
             html, response = self.client.get_html(path)
             payload = extractor(html, response.url, self.client.base_url)
