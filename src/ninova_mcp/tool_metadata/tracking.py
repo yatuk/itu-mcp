@@ -10,15 +10,17 @@ TRACKING_TOOLS: list[dict[str, Any]] = [
         "title": "Digest With Changes",
         "description": (
             "Start here for 'güncel' / 'what is new' instead of calling many tools. "
-            "One call for 'what is new': recent mail headers, Ninova, Moodle and OBS announcements, Ninova, OBS "
-            "and physics pool grades, Ninova and Moodle deadlines, attendance and Turnitin receipts. "
+            "One call for recent mail headers, Ninova, Moodle and OBS announcements, grades, deadlines, "
+            "attendance and Turnitin receipts. "
             "changes comes first and lists what changed since the previous digest: new_grades, "
             "new_announcements, edited_announcements (with a short added/removed line diff), "
-            "changed_deadlines (previous_due -> due), new_attendance, new_assignments and "
-            "turnitin_receipts. The first call only stores a baseline (baseline_created=true). Each "
-            "source is read on its own: sources says ok, partial, error or switched_off for each, and an "
-            "error there means unknown, never 'nothing changed'. Ninova data comes from the tracking "
-            "snapshot, refreshed automatically when stale (refresh=true forces a full sync). Courses of "
+            "changed_deadlines (previous_due -> due), new_attendance, new_assignments, "
+            "edited_assignments, new_files and turnitin_receipts. The first call only stores a baseline "
+            "(baseline_created=true). Sources are read in parallel for 40 seconds at most: sources says ok, "
+            "partial, error or switched_off for each, and an error (also 'timeout') means unknown, never "
+            "'nothing changed'. Ninova is read again when the stored data is older than 30 minutes or "
+            "Ninova mailed about a course since; if that fails, the stored deadlines are shown as stale "
+            "with data_age_minutes. Courses of "
             "past terms are left out unless include_past_terms=true. Turnitin receipts are read from mail "
             "headers only. The snapshot is stored owner-only in the state directory."
         ),
@@ -39,7 +41,10 @@ TRACKING_TOOLS: list[dict[str, Any]] = [
                 },
                 "refresh": {
                     "type": "boolean", "default": False,
-                    "description": "Run a full Ninova sync first, even when the tracking snapshot is recent.",
+                    "description": (
+                        "Read Ninova again even when the stored data is recent (announcements, assignments, "
+                        "grades and files; sync_all_courses reads the rest)."
+                    ),
                 },
                 "include_mail": {
                     "type": "boolean", "default": True,
@@ -111,7 +116,7 @@ TRACKING_TOOLS: list[dict[str, Any]] = [
             "Read the stored Ninova tracking history and return the changes detected by past syncs. "
             "For the current state across all systems use get_digest instead. "
             "It never contacts Ninova, so nothing newer than last_sync_at is listed. "
-            "The result carries snapshot_age_hours and stale: stale=true means the stored data is older than the limit (12 hours by default, NINOVA_TRACKING_MAX_AGE_SECONDS) and must not be presented as the current state. status is ok, stale_snapshot or no_snapshot; when it is not ok an "
+            "The result carries snapshot_age_hours and stale, judged by the last sync that read everything (last_full_sync_at): stale=true means the stored data is older than the limit (12 hours by default, NINOVA_TRACKING_MAX_AGE_SECONDS) and must not be presented as the current state. status is ok, stale_snapshot or no_snapshot; when it is not ok an "
             "empty list does not mean nothing changed: run sync_all_courses first. count is the "
             "number returned, total_count the number matching before the limit. With summary=true "
             "the raw list is replaced by change_summary: a headline and short Turkish lines grouped "
@@ -158,7 +163,7 @@ TRACKING_TOOLS: list[dict[str, Any]] = [
         "title": "Get Upcoming Deadlines",
         "description": (
             "Return assignments whose submission deadline is approaching, from the stored tracking "
-            "snapshot. A snapshot that is missing, older than the staleness limit (12 hours by default, "
+            "snapshot. A snapshot that is missing, older than 30 minutes (or a shorter "
             "NINOVA_TRACKING_MAX_AGE_SECONDS) or about other courses than the current course list is "
             "refreshed automatically first (refreshed=true, details in refresh). Always read status "
             "before answering: ok means the list is current and complete; stale_snapshot or no_snapshot "
@@ -181,8 +186,8 @@ TRACKING_TOOLS: list[dict[str, Any]] = [
                     "type": "boolean",
                     "default": False,
                     "description": (
-                        "Run a full sync before computing deadlines, even when the snapshot is recent. "
-                        "A stale snapshot is refreshed without this flag."
+                        "Read announcements, assignments, grades and files again first, even when the "
+                        "snapshot is recent. An old snapshot is refreshed without this flag."
                     ),
                 },
                 "include_past_terms": {

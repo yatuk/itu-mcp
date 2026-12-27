@@ -8,31 +8,51 @@ becomes a warning and the rest of the digest is still returned.
 A compact snapshot of what was read is stored in the state directory
 (``digest-state.json``, owner-only through ``private_io``). The next digest
 compares against it: new grades, new and edited announcements, moved
-deadlines, newly entered attendance, new assignments and new Turnitin
-receipts. Ninova's list page shows only the start of an announcement, so an
+deadlines, newly entered attendance, new and edited assignments, new class
+files and new Turnitin receipts. Ninova's list page shows only the start of an announcement, so an
 edit further down is found through the notification mail Ninova sends
 ("... başlıklı duyuruyu düzenledi"): the announcement is then read in full and
-compared with the full text stored last time. A source that fails keeps its previous snapshot entries, so a
+compared with the full text stored last time. An edited assignment is found
+the same way. A source that fails keeps its previous snapshot entries, so a
 failure is never reported as everything disappearing, and a source read for
 the first time only sets its baseline. The time a source was last read in full
 is stored per source, so what arrived while it was failing still shows up in
 the next digest that can read it.
+
+Independent sources are read in parallel threads under one time limit, because
+clients give up on a call after about a minute. A source that is not finished
+by then counts as failed ("timeout"); only the calling thread builds the
+answer and writes the state file.
 """
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import hashlib
 import json
 import re
+import threading
+import time
 from collections.abc import Callable
+from concurrent.futures import Future
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from . import time_budget
 from .change_summary import parse_since
+from .interaction import bind
 from .parsing import ninova_datetime_iso
 from .private_io import write_private_text
-from .tracking import past_term_courses, utc_now_iso
+from .tracking import (
+    FILE_SCOPES,
+    QUICK_SYNC_SCOPES,
+    accepted_extensions,
+    past_term_courses,
+    scope_observation,
+    utc_now_iso,
+)
 
 DIGEST_STATE_FILENAME = "digest-state.json"
 DIGEST_STATE_VERSION = 1
@@ -45,6 +65,18 @@ MAX_LIST = 30
 MAX_DIFF_LINES = 10
 MAX_DIFF_LINE_CHARS = 240
 MAX_STORED_TEXT = 4000
+MAX_NEW_FILES = 20
+# The answer is built after TOTAL_SECONDS at the latest. Requests stop a little
+# earlier, so a source that was read in part can still hand over what it has.
+TOTAL_SECONDS = 40.0
+SOURCE_SECONDS = 35.0
+# How long Ninova waits for the notification mails before it goes on without them.
+NOTICE_WAIT_SECONDS = 10.0
+# The order sources are listed in.
+SOURCE_NAMES = (
+    "ninova", "moodle_events", "moodle_announcements", "obs_announcements", "obs_grades", "attendance",
+    "physics_pool", "mail", "turnitin", "ninova_mail",
+)
 CATEGORIES = ("announcements", "assignments", "grades", "attendance", "turnitin", "ninova_mail")
 NINOVA_MAIL_LIMIT = 40
 NINOVA_SENDER = "noreply@itu.edu.tr"
@@ -53,9 +85,11 @@ TURKIYE = timezone(timedelta(hours=3))
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
 _TURNITIN_RE = re.compile(r"turnitin", re.IGNORECASE)
 # "Çağla Tokyay, ING 201 dersindeki 'REMINDER-...' başlıklı duyuruyu düzenledi."
-_NINOVA_EDIT_RE = re.compile(
-    r"^\s*(?P<who>[^,]+), (?P<code>.+?) dersindeki ['‘’\"](?P<title>.+)['‘’\"] başlıklı duyuruyu düzenledi\.?\s*$"
-)
+_NINOVA_EDIT = r"^\s*(?P<who>[^,]+), (?P<code>.+?) dersindeki ['‘’\"](?P<title>.+)['‘’\"] başlıklı {} düzenledi\.?\s*$"
+_NINOVA_EDIT_RE = re.compile(_NINOVA_EDIT.format("duyuruyu"))
+_NINOVA_ASSIGNMENT_EDIT_RE = re.compile(_NINOVA_EDIT.format("ödevi"))
+# A Ninova mail about a course names its code or says "dersi", "dersinde", "dersindeki", "dersine".
+_COURSE_NOTICE_RE = re.compile(r"\b[A-ZÇĞİÖŞÜ]{2,4} ?\d{3}[A-Z]{0,2}\b|\bdersi(?:n(?:e|de|deki|in))?\b")
 _RECEIPT_RE = re.compile(
     r"digital\s+receipt|dijital\s+makbuz|submission\s+(?:receipt|confirmation)|"
     r"g[öo]nderi(?:m)?\s+(?:onay|makbuz)\w*|teslim\s+(?:onay|makbuz)\w*",
@@ -120,17 +154,48 @@ def turnitin_receipt(message: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
-def ninova_edit_notice(message: dict[str, Any]) -> dict[str, Any] | None:
+def ninova_edit_notice(
+    message: dict[str, Any], pattern: re.Pattern[str] = _NINOVA_EDIT_RE,
+) -> dict[str, Any] | None:
     """An announcement edit read from a Ninova notification mail's subject, or ``None``."""
     if NINOVA_SENDER not in str(message.get("from") or "").lower():
         return None
-    match = _NINOVA_EDIT_RE.match(str(message.get("subject") or ""))
+    match = pattern.match(str(message.get("subject") or ""))
     if match is None:
         return None
     return {
         "course_code": match["code"].strip(), "title": match["title"].strip(), "edited_by": match["who"].strip(),
         "edited_at": message.get("date_iso") or message.get("date"),
     }
+
+
+def ninova_assignment_edit_notice(message: dict[str, Any]) -> dict[str, Any] | None:
+    """The same for an edited assignment."""
+    return ninova_edit_notice(message, _NINOVA_ASSIGNMENT_EDIT_RE)
+
+
+def _moment(value: Any) -> datetime | None:
+    try:
+        return parse_since(value)
+    except ValueError:
+        return None
+
+
+def _mailed_after_sync(messages: list[dict[str, Any]], state: dict[str, Any]) -> bool:
+    """Whether Ninova mailed about a course after some tracked course was last read."""
+    synced = [_moment(state.get("last_sync_at"))] + [
+        _moment(entry.get("synced_at")) for entry in (state.get("courses") or {}).values()
+        if not entry.get("past_term_skipped")
+    ]
+    if synced[0] is None:
+        return False  # never synced: Ninova is read anyway
+    oldest = min(moment for moment in synced if moment is not None)
+    return any(
+        NINOVA_SENDER in str(message.get("from") or "").lower()
+        and _COURSE_NOTICE_RE.search(str(message.get("subject") or ""))
+        and (sent := _moment(message.get("date_iso"))) is not None and sent > oldest
+        for message in messages
+    )
 
 
 def _plain(value: Any) -> str:
@@ -155,12 +220,13 @@ def compute_changes(
     current: dict[str, dict[str, dict[str, Any]]],
     *,
     comparable_sources: set[str],
-) -> dict[str, list[dict[str, Any]]]:
+) -> dict[str, Any]:
     """Changes between two snapshots, limited to sources that have a baseline and were read now."""
     before = (previous or {}).get("entries") or {}
-    changes: dict[str, list[dict[str, Any]]] = {
+    changes: dict[str, Any] = {
         "new_grades": [], "new_announcements": [], "edited_announcements": [],
-        "changed_deadlines": [], "new_attendance": [], "new_assignments": [], "turnitin_receipts": [],
+        "changed_deadlines": [], "new_attendance": [], "new_assignments": [], "edited_assignments": [],
+        "new_files": [], "turnitin_receipts": [],
     }
     if previous is None:
         return changes
@@ -216,13 +282,34 @@ def compute_changes(
             changes["turnitin_receipts"].append(_public(record))
 
     # An edit Ninova mailed about, unless the list page already showed it.
-    listed = {item.get("url") for item in changes["edited_announcements"] if item.get("url")}
+    listed = {
+        item.get("url") for key in ("edited_announcements", "new_assignments", "changed_deadlines")
+        for item in changes[key] if item.get("url")
+    }
     for _key, record, old in pairs("ninova_mail"):
         if old is None and not (record.get("url") and record["url"] in listed):
-            changes["edited_announcements"].append(_public(record))
+            edited = "edited_assignments" if record.get("kind") == "assignment" else "edited_announcements"
+            changes[edited].append(_public(record))
             if record.get("url"):
                 listed.add(record["url"])
     return changes
+
+
+def new_files(
+    before: dict[str, list[str]], current: dict[str, dict[str, dict[str, Any]] | None],
+) -> tuple[list[dict[str, Any]], int]:
+    """Files that were not in the last complete read of their scope, and how many were left out.
+
+    ``before`` holds only scopes that were read completely once, so the first
+    read of a scope reports nothing. ``None`` in ``current`` is a scope that
+    was not read completely now.
+    """
+    found = []
+    for scope, records in current.items():
+        if records is not None and scope in before:
+            known = set(before[scope])
+            found += [record for key, record in records.items() if key not in known]
+    return found[:MAX_NEW_FILES], max(0, len(found) - MAX_NEW_FILES)
 
 
 def _public(record: dict[str, Any]) -> dict[str, Any]:
@@ -236,6 +323,8 @@ _HEADLINE_LABELS = (
     ("edited_announcements", "düzenlenen duyuru"),
     ("changed_deadlines", "değişen teslim tarihi"),
     ("new_assignments", "yeni ödev"),
+    ("edited_assignments", "düzenlenen ödev"),
+    ("new_files", "yeni dosya"),
     ("new_attendance", "yeni yoklama girişi"),
     ("turnitin_receipts", "Turnitin teslim makbuzu"),
 )
@@ -255,12 +344,23 @@ _SOURCE_LABELS = {
 }
 
 
+def _age_text(minutes: int) -> str:
+    if minutes < 120:
+        return f"{minutes} dakikalık"
+    return f"{round(minutes / 60)} saatlik" if minutes < 48 * 60 else f"{round(minutes / 1440)} günlük"
+
+
 def headline(
-    changes: dict[str, list[dict[str, Any]]], *, baseline: bool, sources: dict[str, dict[str, Any]] | None = None,
+    changes: dict[str, Any], *, baseline: bool, sources: dict[str, dict[str, Any]] | None = None,
 ) -> str:
     """One line on what changed, led by the sources that could not be read."""
     def named(status: str) -> list[str]:
-        return [_SOURCE_LABELS.get(name, name) for name, item in (sources or {}).items() if item["status"] == status]
+        return [
+            _SOURCE_LABELS.get(name, name) + (
+                f", eldeki veri {_age_text(item['data_age_minutes'])}" if item.get("data_age_minutes") is not None else ""
+            )
+            for name, item in (sources or {}).items() if item["status"] == status
+        ]
 
     failed, partial = named("error"), named("partial")
     missing = []
@@ -271,9 +371,16 @@ def headline(
     lead = f"{', '.join(missing)}; değişiklikler eksik olabilir. " if missing else ""
     if baseline:
         return lead + "İlk özet: karşılaştırma için kayıt alındı, değişiklikler bir sonraki çağrıdan itibaren görünür."
-    parts = [f"{len(changes[key])} {label}" for key, label in _HEADLINE_LABELS if changes.get(key)]
+    parts = [
+        f"{len(changes[key]) + int(changes.get(key + '_omitted') or 0)} {label}"
+        for key, label in _HEADLINE_LABELS if changes.get(key)
+    ]
     if parts:
         return lead + ", ".join(parts)
+    if sources and not any(item["status"] in {"ok", "partial"} for item in sources.values()):
+        return lead + "Hiçbir kaynak okunamadı."
+    if (sources or {}).get("ninova", {}).get("status") == "error":
+        return lead + "Ninova'da ne değiştiği bilinmiyor; okunan diğer kaynaklarda yeni bir şey yok."
     return lead + ("Okunan kaynaklarda değişiklik yok." if missing else "Son özetten bu yana değişiklik yok.")
 
 
@@ -313,11 +420,114 @@ def _iso_from_timestamp(value: Any) -> str | None:
     return None
 
 
-def _ninova(app: Any, *, days: int, refresh: bool, include_past_terms: bool) -> tuple[dict[str, Any], dict[str, Any]]:
-    deadlines = app.get_upcoming_deadlines(days=days, refresh=refresh, include_past_terms=include_past_terms)
+def _data_age_minutes(last_sync_at: str | None) -> int | None:
+    moment = _moment(last_sync_at)
+    return None if moment is None else max(0, int((datetime.now(tz=UTC) - moment).total_seconds() // 60))
+
+
+def _deadline_section(deadlines: dict[str, Any], extensions: dict[str, list[str]] | None = None) -> dict[str, Any]:
+    section = {
+        "status": deadlines.get("status"),
+        "stale": deadlines.get("stale"),
+        "last_sync_at": deadlines.get("last_sync_at"),
+        "count": deadlines.get("count"),
+        "deadlines": [],
+    }
+    for item in (deadlines.get("deadlines") or [])[:MAX_LIST]:
+        row = {
+            "course": _course_label(item.get("course") or {}), "title": item.get("title"),
+            "due": item.get("submission_end_iso"), "is_fully_uploaded": item.get("is_fully_uploaded"),
+        }
+        accepted = item.get("accepted_extensions") or (extensions or {}).get(str(item.get("url")))
+        if accepted:
+            row["accepted_extensions"] = accepted
+        section["deadlines"].append(row)
+    for key in ("message", "excluded_past_term_courses"):
+        if deadlines.get(key):
+            section[key] = deadlines[key]
+    if deadlines.get("refresh"):
+        section["refresh"] = {key: deadlines["refresh"].get(key) for key in ("reason", "ok")}
+    return section
+
+
+def _assignments_without_details(state: dict[str, Any], past: dict[str, str]) -> list[str]:
+    """Open assignments of the tracked courses whose own page was never read."""
+    now = datetime.now(tz=UTC)
+    urls = []
+    for url, entry in (state.get("courses") or {}).items():
+        if url in past or entry.get("past_term_skipped"):
+            continue
+        for item in ((entry.get("snapshot") or {}).get("overview") or {}).get("assignments") or []:
+            due = _moment(item.get("submission_end_iso") or ninova_datetime_iso(item.get("submission_end")))
+            if item.get("url") and item.get("required_files") is None and (due is None or due > now):
+                urls.append(item["url"])
+    return urls
+
+
+def _ninova_problem(deadlines: dict[str, Any]) -> str | None:
+    """Why the stored Ninova data is no answer for now, or ``None``."""
+    if deadlines.get("status") == "no_snapshot":
+        return (deadlines.get("refresh") or {}).get("error") or "Ninova was never read."
+    refresh = deadlines.get("refresh") or {}
+    if refresh.get("attempted") and not refresh.get("ok"):
+        return refresh.get("error") or "The refresh failed."
+    age, limit = deadlines.get("snapshot_age_hours"), deadlines.get("refresh_after_hours")
+    if age is not None and limit is not None and age > limit:
+        return refresh.get("error") or "The stored data is too old and was not refreshed."
+    return None
+
+
+def _ninova_gaps(deadlines: dict[str, Any], state: dict[str, Any], past: dict[str, str]) -> list[dict[str, Any]]:
+    """Courses and scopes that the last sync could not read."""
+    gaps = [
+        {"course": _course_label(course), "scope": "course", "last_read_at": course.get("synced_at")}
+        for course in deadlines.get("stale_courses") or []
+    ]
+    for url, entry in (state.get("courses") or {}).items():
+        if url in past or entry.get("past_term_skipped"):
+            continue
+        observations = (entry.get("snapshot") or {}).get("coverage") or {}
+        gaps += [
+            {
+                "course": _course_label(entry.get("course") or {"url": url}), "scope": scope,
+                "error": observations[scope].get("reason") or observations[scope].get("status"),
+                "last_read_at": observations[scope].get("last_complete_at"),
+            }
+            for scope in QUICK_SYNC_SCOPES
+            if scope in observations and observations[scope].get("status") != "complete"
+        ]
+    if not gaps and deadlines.get("status") not in {None, "ok"}:
+        gaps.append({"scope": "courses", "error": deadlines.get("message") or deadlines["status"]})
+    return gaps
+
+
+def _ninova(
+    app: Any, *, days: int, refresh: bool, include_past_terms: bool, messages: list[dict[str, Any]],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    mailed = _mailed_after_sync(messages, app._load_tracking_state_document())
+    cooling = getattr(app, "_auto_refresh_is_cooling", None)
+    # A failed refresh is not repeated at once, not even for a mail.
+    waiting = mailed and not refresh and cooling is not None and cooling()
+    deadlines = app.get_upcoming_deadlines(
+        days=days, refresh=refresh or (mailed and not waiting), include_past_terms=include_past_terms,
+    )
+    problem = _ninova_problem(deadlines)
+    if problem is None and waiting:
+        problem = "Ninova mailed about a change after the last sync; the refresh is paused after a failed one."
+    if problem is not None:
+        raise _Failed(problem, {**_deadline_section(deadlines), "stale": True}, deadlines.get("last_sync_at"))
+
     state = app._load_tracking_state_document()
     past = {} if include_past_terms else past_term_courses(state)
-    entries: dict[str, dict[str, Any]] = {"announcements": {}, "assignments": {}, "grades": {}}
+    reader = getattr(app, "_read_assignment_details", None)
+    without_details = _assignments_without_details(state, past)
+    if reader is not None and without_details:
+        # Best effort: an assignment whose page fails has no accepted_extensions yet.
+        with contextlib.suppress(Exception):
+            reader(without_details)
+            state = app._load_tracking_state_document()
+    entries: dict[str, dict[str, Any]] = {"announcements": {}, "assignments": {}, "grades": {}, "files": {}}
+    extensions: dict[str, list[str]] = {}
     for url, entry in (state.get("courses") or {}).items():
         if url in past:
             continue
@@ -332,32 +542,35 @@ def _ninova(app: Any, *, days: int, refresh: bool, include_past_terms: bool) -> 
                 "hash": text_hash(text), "text": text[:MAX_STORED_TEXT],
             }
         for item in overview.get("assignments") or []:
-            entries["assignments"]["ninova:" + (item.get("url") or f"{url}#{item.get('title')}")] = {
+            record = {
                 "source": "ninova", "course": label, "title": item.get("title"), "url": item.get("url"),
                 "due": item.get("submission_end_iso") or ninova_datetime_iso(item.get("submission_end")),
             }
+            if accepted_extensions(item):
+                record["accepted_extensions"] = extensions[str(item.get("url"))] = accepted_extensions(item)
+            if item.get("description") is not None:
+                record["full_text"] = item["description"][:MAX_STORED_TEXT]
+                record["full_hash"] = text_hash(item["description"])
+            entries["assignments"]["ninova:" + (item.get("url") or f"{url}#{item.get('title')}")] = record
+        for scope in FILE_SCOPES:
+            complete = scope_observation(entry.get("snapshot") or {}, scope).get("status") == "complete"
+            entries["files"][f"{url}#{scope}"] = {
+                str(item.get("url") or item.get("path")): {
+                    "course": label, "folder": item.get("parent_path"), "name": item.get("name"),
+                    "date": item.get("date"), "url": item.get("url"), "scope": scope,
+                }
+                for item in overview.get(scope) or [] if item.get("entry_type") != "folder"
+            } if complete else None
         for item in (overview.get("grades") or {}).get("grades") or []:
             if not item.get("title"):
                 continue
             entries["grades"][f"ninova:{url}#{item['title']}"] = {
                 "source": "ninova", "course": label, "title": item.get("title"), "value": item.get("score"),
             }
-    section = {
-        "status": deadlines.get("status"),
-        "stale": deadlines.get("stale"),
-        "last_sync_at": deadlines.get("last_sync_at"),
-        "count": deadlines.get("count"),
-        "deadlines": [
-            {
-                "course": _course_label(item.get("course") or {}), "title": item.get("title"),
-                "due": item.get("submission_end_iso"), "is_fully_uploaded": item.get("is_fully_uploaded"),
-            }
-            for item in (deadlines.get("deadlines") or [])[:MAX_LIST]
-        ],
-    }
-    for key in ("message", "excluded_past_term_courses"):
-        if deadlines.get(key):
-            section[key] = deadlines[key]
+    section = _deadline_section(deadlines, extensions)
+    gaps = _ninova_gaps(deadlines, state, past)
+    if gaps:
+        raise _Partial({**section, "errors": gaps[:MAX_LIST]}, entries)
     return section, entries
 
 
@@ -437,6 +650,19 @@ class _Partial(Exception):
         super().__init__("partial")
         self.section = section
         self.entries = entries
+
+
+class _Failed(Exception):
+    """A source that could not be read now, with the older data that is still worth showing."""
+
+    def __init__(self, error: str, section: dict[str, Any], last_read_at: str | None) -> None:
+        super().__init__(error)
+        self.section = section
+        self.last_read_at = last_read_at
+
+
+class _Skipped(Exception):
+    """A source that does not apply to this student."""
 
 
 _MIDTERM_LABEL_KEYS = ("degerlendirmeAdi", "degerlendirmeTuruAdi", "sinavAdi", "aciklama", "adi", "ad", "name")
@@ -519,10 +745,8 @@ def _attendance(app: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     }
     if overview.get("errors"):
         section["errors"] = overview["errors"]
-        # A record that could not be read is not a record that went away. A
-        # Ninova page only sizes the term, so its error loses no record.
-        if any(error.get("source") in {"obs", "physics_pool"} for error in overview["errors"]):
-            raise _Partial(section, {"attendance": records})
+        # A record that could not be read is not a record that went away.
+        raise _Partial(section, {"attendance": records})
     return section, {"attendance": records}
 
 
@@ -539,6 +763,8 @@ def _may_have_physics(app: Any) -> bool:
 
 
 def _physics_pool(app: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+    if not _may_have_physics(app):
+        raise _Skipped("no registered FIZ course")
     record = app.pool_get_physics_record("exam_results")
     grades = {}
     for result in record.get("results") or []:
@@ -584,40 +810,74 @@ def _turnitin(app: Any, *, since_day: str) -> tuple[dict[str, Any], dict[str, An
     return section, {"turnitin": receipts}
 
 
-def _ninova_mail(
-    app: Any, *, since_day: str, entries: dict[str, dict[str, Any]], before: dict[str, Any],
-) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Announcement edits Ninova mailed about, each read in full and diffed with the last full text."""
+def _ninova_notices(app: Any, *, since_day: str) -> list[dict[str, Any]]:
+    """Headers of the mails Ninova sent, read once for the refresh decision and for the edits."""
     from . import mail_search
 
     found = mail_search.search(app.mail, sender=NINOVA_SENDER, since=since_day, limit=NINOVA_MAIL_LIMIT)
-    announcements = entries.get("announcements") or {}
-    old_announcements = before.get("announcements") or {}
+    return found.get("messages") or []
+
+
+def _edited_page(app: Any, kind: str, url: str) -> str:
+    """The full text of an edited announcement, or the description of an edited assignment."""
+    if kind == "announcement":
+        return app._merge_announcement_detail({"url": url}).get("body_text") or ""
+    details, errors = app._read_assignment_details([url])
+    if url not in details:
+        raise RuntimeError(errors.get(url) or "The assignment page could not be read.")
+    return details[url].get("description") or ""
+
+
+def _ninova_mail(
+    app: Any, *, messages: list[dict[str, Any]], since_day: str, entries: dict[str, dict[str, Any]],
+    before: dict[str, Any], readable: bool,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Edits Ninova mailed about, each read in full and diffed with the last full text.
+
+    The full texts are returned as ``full_text``; ``entries`` is only read, the
+    calling thread may be using it. ``readable`` is false when Ninova failed.
+    """
+    reported = before.get("ninova_mail") or {}
     edits: dict[str, dict[str, Any]] = {}
+    pages: dict[str, str] = {}
+    texts: dict[str, dict[str, str]] = {"announcements": {}, "assignments": {}}
     errors = []
-    for message in found.get("messages") or []:
-        notice = ninova_edit_notice(message)
+    for message in messages:
+        kind, category, notice = "announcement", "announcements", ninova_edit_notice(message)
+        if notice is None:
+            kind, category, notice = "assignment", "assignments", ninova_assignment_edit_notice(message)
         if notice is None:
             continue
         key = "ninova_mail:" + str(message.get("message_id") or f"{message.get('mailbox')}:{message.get('uid')}")
+        if key in reported:
+            edits[key] = reported[key]
+            continue
         record: dict[str, Any] = {"source": "ninova_mail", "course": notice["course_code"], **notice, "url": None}
+        if kind == "assignment":
+            record["kind"] = kind
         code = _plain(notice["course_code"])
-        for entry_key, item in announcements.items():
+        entry_key = None
+        for candidate, item in (entries.get(category) or {}).items():
             course = _plain(item.get("course"))
             if item.get("source") == "ninova" and _plain(item.get("title")) == _plain(notice["title"]) and (
                 course == code or course.startswith(code)
             ):
-                record.update(course=item.get("course"), url=item.get("url"), entry_key=entry_key)
+                record.update(course=item.get("course"), url=item.get("url"))
+                entry_key = candidate
                 break
-        if record.get("url"):
+        url = record.get("url")
+        if url and entry_key:
             try:
-                body = app._merge_announcement_detail({"url": record["url"]}).get("body_text") or ""
+                if not readable:
+                    raise RuntimeError("Ninova could not be read.")
+                if url not in pages:
+                    pages[url] = _edited_page(app, kind, url)
             except Exception as exc:
                 errors.append({"title": notice["title"], "error": str(exc)[:300]})
             else:
-                entry = announcements[record["entry_key"]]
-                previous_full = (old_announcements.get(record["entry_key"]) or {}).get("full_text")
-                entry["full_text"], entry["full_hash"] = body[:MAX_STORED_TEXT], text_hash(body)
+                body = pages[url]
+                previous_full = ((before.get(category) or {}).get(entry_key) or {}).get("full_text")
+                texts[category][entry_key] = body
                 if previous_full is None:
                     record["note"] = (
                         "No full text was stored before, so the changed lines cannot be shown this time; "
@@ -627,16 +887,112 @@ def _ninova_mail(
                 else:
                     record["diff"] = line_diff(previous_full, body)
         else:
-            record["note"] = "The announcement was not found in the tracked Ninova courses; run sync_all_courses."
-        record.pop("entry_key", None)
+            record["note"] = f"The {kind} was not found in the tracked Ninova courses; run sync_all_courses."
         edits[key] = record
     section = {"since": since_day, "edit_notices": len(edits)}
+    found = {"ninova_mail": edits, "full_text": texts}
     if errors:
-        raise _Partial({**section, "errors": errors}, {"ninova_mail": edits})
-    return section, {"ninova_mail": edits}
+        raise _Partial({**section, "errors": errors}, found)
+    return section, found
+
+
+# -- reading in parallel ------------------------------------------------------
+
+
+def _milliseconds(since: float) -> int:
+    return round((time.monotonic() - since) * 1000)
+
+
+class _Reads:
+    """What the reading threads delivered. After ``close`` nothing is accepted any more."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._closed = False
+        self._started: dict[str, float] = {}
+        self._done: dict[str, tuple[dict[str, Any], dict[str, Any], dict[str, Any]]] = {}
+
+    def run(
+        self, name: str, load: Callable[[], tuple[dict[str, Any], dict[str, Any]]],
+    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+        """Read one source: ``(section, entries, source status)``."""
+        started = time.monotonic()
+        with self._lock:
+            self._started[name] = started
+        section: dict[str, Any] = {}
+        found: dict[str, Any] = {}
+        source: dict[str, Any] = {"status": "ok"}
+        try:
+            section, found = load()
+        except _Skipped as skipped:
+            source = {"status": "skipped", "reason": str(skipped)}
+        except _Partial as partial:
+            section, found, source = partial.section, partial.entries, {"status": "partial"}
+        except Exception as exc:
+            source = {"status": "error", "error": (str(exc) or type(exc).__name__)[:300]}
+            if time_budget.remaining() == 0:
+                source["error"] = "timeout"
+            if isinstance(exc, _Failed):
+                section = exc.section
+                source.update(last_read_at=exc.last_read_at, data_age_minutes=_data_age_minutes(exc.last_read_at))
+        source["duration_ms"] = _milliseconds(started)
+        outcome = (section, found, source)
+        with self._lock:
+            if not self._closed:
+                self._done[name] = outcome
+        return outcome
+
+    def close(self, names: list[str]) -> dict[str, tuple[dict[str, Any], dict[str, Any], dict[str, Any]]]:
+        """The outcome of every source; one that is not finished is a timeout."""
+        with self._lock:
+            self._closed = True
+            return {name: self._done.get(name) or ({}, {}, {
+                "status": "error", "error": "timeout",
+                "duration_ms": _milliseconds(self._started[name]) if name in self._started else 0,
+            }) for name in names}
+
+
+def _run_groups(groups: list[Callable[[], None]]) -> None:
+    """Run each group in its own thread and wait until all are done or the time is up.
+
+    Daemon threads: one that hangs must not keep the server from exiting.
+    """
+    def unattended(group: Callable[[], None]) -> None:
+        # Progress and confirmations belong to the thread of the tool call.
+        with bind(None):
+            group()
+
+    with time_budget.time_budget(TOTAL_SECONDS):
+        with time_budget.time_budget(SOURCE_SECONDS):
+            threads = [
+                threading.Thread(target=contextvars.copy_context().run, args=(unattended, group), daemon=True)
+                for group in groups
+            ]
+            for thread in threads:
+                thread.start()
+        for thread in threads:
+            thread.join(time_budget.remaining())
 
 
 # -- the digest ---------------------------------------------------------------
+
+
+# Where a source's section is in the summary, when it is not under its own name.
+_SECTION_PATHS = {"ninova": "deadlines.ninova", "obs_grades": "grades.obs"}
+
+
+def _stored_ninova(app: Any, *, days: int, include_past_terms: bool, source: dict[str, Any]) -> dict[str, Any]:
+    """The stored deadlines, marked stale, for a Ninova read that did not finish. No request is made."""
+    stored = getattr(app, "_stored_deadlines", None)
+    if stored is None:
+        return {}
+    try:
+        deadlines = stored(days, include_past_terms, source["error"])
+    except Exception:
+        return {}
+    source["last_read_at"] = deadlines.get("last_sync_at")
+    source["data_age_minutes"] = _data_age_minutes(source["last_read_at"])
+    return {**_deadline_section(deadlines), "stale": True}
 
 
 def build_digest(
@@ -648,6 +1004,7 @@ def build_digest(
     include_mail: bool = True,
     include_past_terms: bool = False,
 ) -> dict[str, Any]:
+    began = time.monotonic()
     days = max(1, min(int(days), 60))
     path = digest_state_path(app.state_dir)
     previous = load_digest_state(path)
@@ -673,78 +1030,124 @@ def build_digest(
     def since_day(name: str) -> str:
         return since_for(name).astimezone(TURKIYE).date().isoformat()
 
-
-    loaders: dict[str, Callable[[], tuple[dict[str, Any], dict[str, Any]]]] = {
-        "ninova": lambda: _ninova(app, days=days, refresh=refresh, include_past_terms=include_past_terms),
-        "moodle_events": lambda: _moodle_events(app, days=days),
-        "moodle_announcements": lambda: _moodle_announcements(app),
-        "obs_announcements": lambda: _obs_announcements(app),
-        "obs_grades": lambda: _obs_grades(app),
-        "attendance": lambda: _attendance(app),
-    }
+    old_entries = (previous or {}).get("entries") or {}
+    reads = _Reads()
+    names = [name for name in SOURCE_NAMES if name not in {"mail", "turnitin", "ninova_mail"}]
     sources: dict[str, dict[str, Any]] = {}
-    if _may_have_physics(app):
-        loaders["physics_pool"] = lambda: _physics_pool(app)
-    else:
-        sources["physics_pool"] = {"status": "skipped", "reason": "no registered FIZ course"}
-    sections: dict[str, dict[str, Any]] = {}
     mail_off = not include_mail
     if include_mail:
         from .toolsets import filter_tool_names
 
         mail_off = not filter_tool_names(["mail_search"])
     if mail_off:
-        sources["mail"] = sources["turnitin"] = sources["ninova_mail"] = {
-            "status": "switched_off" if include_mail else "skipped",
-        }
+        for name in ("mail", "turnitin", "ninova_mail"):
+            sources[name] = {"status": "switched_off" if include_mail else "skipped"}
     else:
-        loaders["mail"] = lambda: _mail(app, since_day=since_day("mail"))
-        loaders["turnitin"] = lambda: _turnitin(app, since_day=since_day("turnitin"))
-        # After "ninova", so the announcement it matches is already read.
-        loaders["ninova_mail"] = lambda: _ninova_mail(
-            app, since_day=since_day("ninova_mail"), entries=entries, before=(previous or {}).get("entries") or {},
-        )
+        names = list(SOURCE_NAMES)
+    notices: Future[list[dict[str, Any]]] = Future()
+    notices_took: list[int] = []
+
+    def read_mail() -> None:
+        started = time.monotonic()
+        try:
+            notices.set_result(_ninova_notices(app, since_day=since_day("ninova_mail")))
+        except Exception as exc:
+            notices.set_exception(exc)
+        notices_took.append(_milliseconds(started))
+        reads.run("mail", lambda: _mail(app, since_day=since_day("mail")))
+        reads.run("turnitin", lambda: _turnitin(app, since_day=since_day("turnitin")))
+
+    def read_ninova() -> None:
+        messages: list[dict[str, Any]] = []
+        if not mail_off:
+            try:
+                messages = notices.result(timeout=NOTICE_WAIT_SECONDS)
+            except Exception:  # nosec B110 # "ninova_mail" reports it; Ninova is read without the hint
+                pass
+        _section, found, source = reads.run("ninova", lambda: _ninova(
+            app, days=days, refresh=refresh, include_past_terms=include_past_terms, messages=messages,
+        ))
+        if mail_off:
+            return
+        # After "ninova", so the announcement or assignment a mail names is already read.
+        reads.run("ninova_mail", lambda: _ninova_mail(
+            app, messages=notices.result(timeout=time_budget.remaining()), since_day=since_day("ninova_mail"),
+            entries=found or old_entries, before=old_entries, readable=source["status"] != "error",
+        ))
+
+    def read_obs() -> None:
+        reads.run("obs_announcements", lambda: _obs_announcements(app))
+        reads.run("obs_grades", lambda: _obs_grades(app))
+        reads.run("attendance", lambda: _attendance(app))
+        reads.run("physics_pool", lambda: _physics_pool(app))
+
+    def read_moodle() -> None:
+        reads.run("moodle_events", lambda: _moodle_events(app, days=days))
+        reads.run("moodle_announcements", lambda: _moodle_announcements(app))
+
+    _run_groups([read_ninova, read_obs, read_moodle] + ([] if mail_off else [read_mail]))
 
     entries: dict[str, dict[str, dict[str, Any]]] = {category: {} for category in CATEGORIES}
+    sections: dict[str, dict[str, Any]] = {}
     warnings: list[str] = []
-    for name, load in loaders.items():
-        try:
-            section, found = load()
-            sources[name] = {"status": "ok"}
-        except _Partial as partial:
-            section, found = partial.section, partial.entries
-            sources[name] = {"status": "partial"}
-            warnings.append(f"{name}: read in part, see summary.{name}.errors.")
-        except Exception as exc:
-            section, found = {}, {}
-            sources[name] = {
-                "status": "error", "error": (str(exc) or type(exc).__name__)[:300], "last_read_at": read_at.get(name),
-            }
-            warnings.append(f"{name}: {sources[name]['error']}")
-        sections[name] = section
+    files: dict[str, dict[str, dict[str, Any]] | None] | None = None
+    full_texts: dict[str, dict[str, str]] = {}
+    for name, (section, found, source) in reads.close(names).items():
+        if name == "ninova" and source["status"] == "error" and not section:
+            section = _stored_ninova(app, days=days, include_past_terms=include_past_terms, source=source)
+        if name == "ninova_mail" and notices_took:
+            source["duration_ms"] += notices_took[0]
+        if source["status"] == "error":
+            source.setdefault("last_read_at", read_at.get(name))
+            warnings.append(f"{name}: {source['error']}")
+        elif source["status"] == "partial":
+            warnings.append(f"{name}: read in part, see summary.{_SECTION_PATHS.get(name, name)}.errors.")
+        sources[name], sections[name] = source, section
         for category, items in found.items():
-            entries[category].update(items)
+            if category == "files":
+                files = items
+            elif category == "full_text":
+                full_texts = items
+            else:
+                entries[category].update(items)
+    sources = {name: sources[name] for name in SOURCE_NAMES}
 
-    # Entries of a source that was not read completely are carried over, so
-    # the next digest does not report them as new.
-    old_entries = (previous or {}).get("entries") or {}
     # The full text of an announcement is read only when Ninova mails an edit:
     # keep it until then, so the next edit has something to compare with.
-    for key, record in entries["announcements"].items():
-        old = (old_entries.get("announcements") or {}).get(key) or {}
-        if "full_text" not in record and "full_text" in old:
-            record["full_text"], record["full_hash"] = old["full_text"], old.get("full_hash")
+    for category in ("announcements", "assignments"):
+        for key, record in entries[category].items():
+            old = (old_entries.get(category) or {}).get(key) or {}
+            if "full_text" not in record and "full_text" in old:
+                record["full_text"], record["full_hash"] = old["full_text"], old.get("full_hash")
+    # Entries of a source that was not read completely are carried over, so
+    # the next digest does not report them as new.
     for category in CATEGORIES:
         for key, record in (old_entries.get(category) or {}).items():
             status = sources.get(record.get("source"), {}).get("status")
             if status != "ok" and key not in entries[category]:
                 entries[category][key] = record
+    for category, texts in full_texts.items():
+        for key, body in texts.items():
+            if key in entries[category]:
+                entries[category][key] = {
+                    **entries[category][key], "full_text": body[:MAX_STORED_TEXT], "full_hash": text_hash(body),
+                }
 
     read_now = {name for name, source in sources.items() if source["status"] in {"ok", "partial"}}
     # A notification mail is an event, not a snapshot, so it needs no baseline.
     events = {"ninova_mail"} & read_now if previous is not None else set()
     changes = compute_changes(previous, entries, comparable_sources=(read_now & seen_before) | events)
     baseline = previous is None
+    # Per course and folder tree, the files of its last complete read.
+    known_files: dict[str, list[str]] = (previous or {}).get("files") or {}
+    if files is not None:
+        changes["new_files"], omitted = new_files(known_files, files)
+        if omitted:
+            changes["new_files_omitted"] = omitted
+        known_files = {
+            scope: sorted(records) if records is not None else known_files[scope]
+            for scope, records in files.items() if records is not None or scope in known_files
+        }
     for name in sorted(read_now - seen_before):
         if not baseline:
             sources[name]["baseline_created"] = True
@@ -755,6 +1158,7 @@ def build_digest(
         "sources_seen": sorted(seen_before | read_now),
         "source_read_at": {**read_at, **{name: now for name, item in sources.items() if item["status"] == "ok"}},
         "entries": entries,
+        "files": known_files,
     })
 
     recent = []
@@ -778,7 +1182,7 @@ def build_digest(
         "attendance": sections.get("attendance", {}),
         "turnitin": sections.get("turnitin", {}),
     }
-    for name in ("moodle_announcements",):
+    for name in ("moodle_announcements", "obs_announcements", "ninova_mail"):
         if sections.get(name, {}).get("errors"):
             summary[name] = sections[name]
 
@@ -791,6 +1195,7 @@ def build_digest(
         "summary": summary,
         "sources": sources,
         "warnings": warnings,
+        "duration_ms": _milliseconds(began),
         "digest_state_path": str(path),
         "untrusted_external_content": True,
     }

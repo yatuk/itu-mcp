@@ -139,7 +139,8 @@ class DigestChangeTests(DigestCase):
         self.assertEqual(list(result)[0], "changes")
         self.assertTrue(all(value == [] for key, value in result["changes"].items() if key != "headline"))
         self.assertTrue(Path(result["digest_state_path"]).exists())
-        self.assertEqual(result["sources"]["ninova"], {"status": "ok"})
+        self.assertEqual(result["sources"]["ninova"]["status"], "ok")
+        self.assertIsInstance(result["sources"]["ninova"]["duration_ms"], int)
         self.assertEqual(result["sources"]["physics_pool"]["status"], "error")
         self.assertTrue(any("physics_pool" in warning for warning in result["warnings"]))
         self.assertEqual(result["summary"]["mail"]["messages"][0]["subject"], "Merhaba")
@@ -232,9 +233,11 @@ class DigestChangeTests(DigestCase):
         self.assertEqual(self.run_digest()["sources"]["attendance"]["status"], "partial")
         self.app.get_attendance_overview = good
         self.assertEqual(self.run_digest()["changes"]["new_attendance"], [])
-        # A Ninova page error loses no attendance record, so the source still counts as read.
+        # Any error is said: a sign-in problem must not look like a complete read.
         self.app.get_attendance_overview = lambda: {**good(), "errors": [{"source": "ninova", "error": "x"}]}
-        self.assertEqual(self.run_digest()["sources"]["attendance"]["status"], "ok")
+        failed = self.run_digest()
+        self.assertEqual(failed["sources"]["attendance"]["status"], "partial")
+        self.assertIn("eksik okundu (yoklama)", failed["changes"]["headline"])
 
     def test_a_failed_source_keeps_its_window_open(self) -> None:
         days: list[str] = []
