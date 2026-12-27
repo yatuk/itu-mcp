@@ -234,6 +234,11 @@ def _stable_json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
 
+def _filled(item: dict[str, Any]) -> dict[str, Any]:
+    """A record without its unknown fields: a missing key and ``None`` say the same."""
+    return {key: value for key, value in item.items() if value is not None}
+
+
 def _make_update_id(
     *,
     course_url: str,
@@ -407,7 +412,7 @@ def diff_course_snapshots(
                 before = None
             else:
                 before = previous_items[entity_id]
-                if _stable_json(before) == _stable_json(current_payload):
+                if _stable_json(_filled(before)) == _stable_json(_filled(current_payload)):
                     continue
                 action = "changed"
 
@@ -457,6 +462,24 @@ def diff_course_snapshots(
             )
 
     return updates
+
+
+def short_update(update: dict[str, Any]) -> dict[str, Any]:
+    """An update as a tool returns it: of a change only the fields that differ.
+
+    The stored history keeps both full records; repeating them made a hundred
+    updates cost more than every tool description together.
+    """
+    result = {**update, "course": course_reference(update.get("course") or {})}
+    before, after = update.get("before"), update.get("after")
+    if update.get("action") == "changed" and isinstance(before, dict) and isinstance(after, dict):
+        differing = [key for key in {**before, **after} if before.get(key) != after.get(key)]
+        result["before"] = {key: before.get(key) for key in differing}
+        result["after"] = {key: after.get(key) for key in differing}
+        name = next((after[key] for key in ("title", "name") if after.get(key)), None)
+        if name:
+            result["title"] = name
+    return result
 
 
 def merge_updates(existing: list[dict[str, Any]], incoming: list[dict[str, Any]]) -> list[dict[str, Any]]:

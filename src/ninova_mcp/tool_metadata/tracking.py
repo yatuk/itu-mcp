@@ -129,7 +129,7 @@ TRACKING_TOOLS: list[dict[str, Any]] = [
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 500,
-                    "default": 100,
+                    "default": 30,
                 },
                 "course": {
                     "type": ["string", "integer"],

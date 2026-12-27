@@ -53,6 +53,7 @@ from .tracking import (
     past_term_courses,
     save_tracking_state,
     scope_observation,
+    short_update,
     snapshot_freshness,
     unregistered_courses,
     utc_now_iso,
@@ -393,7 +394,7 @@ class TrackingToolsMixin:
 
     def get_updates(
         self,
-        limit: int = 100,
+        limit: int = 30,
         course: str | int | None = None,
         entity_type: str | None = None,
         summary: Annotated[bool, Field(description=(
@@ -439,7 +440,7 @@ class TrackingToolsMixin:
             "last_full_sync_at": full_sync_time(state, "last_sync_at"),
             "count": len(updates),
             "total_count": total,
-            "updates": updates,
+            "updates": [short_update(item) for item in updates],
         }
         if summary:
             # The summary is bounded by itself, so it covers every matching change.
@@ -711,7 +712,12 @@ class TrackingToolsMixin:
             detail = extract_assignment_detail(html, response.url, base_url=self.client.base_url)
             if not (detail.get("description") or detail.get("required_files") or detail.get("submission_end")):
                 raise NinovaError("assignment_page_not_recognized")
-            return {key: detail.get(key) for key in ASSIGNMENT_DETAIL_KEYS}
+            # An empty key would look like a change to the next sync, which has no such key.
+            # required_files is always kept: it says that the page was read.
+            return {
+                "required_files": detail.get("required_files") or [],
+                **{key: detail[key] for key in ASSIGNMENT_DETAIL_KEYS if detail.get(key)},
+            }
 
         details: dict[str, dict[str, Any]] = {}
         errors: dict[str, str] = {}
