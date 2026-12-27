@@ -185,7 +185,7 @@ def _paragraphs(text: str) -> str:
     return "\n".join(blocks)
 
 
-def render_card(body: str, signature: Signature, *, with_logos: bool) -> str:
+def _signature_table(signature: Signature, *, with_logos: bool) -> str:
     links = " ".join(filter(None, [
         f'<a href="{html.escape(signature.website)}" style="color:{NAVY};text-decoration:none;font-weight:700;">'
         f'{html.escape(re.sub(r"^https://(www[.])?|/$", "", signature.website))}</a>' if signature.website else "",
@@ -198,13 +198,26 @@ def render_card(body: str, signature: Signature, *, with_logos: bool) -> str:
         f'<div style="{SANS}font-size:13px;line-height:20px;color:{MUTED};">Öğrenci No: {html.escape(signature.student_no)}</div>'
         if signature.student_no else ""
     )
-    header_logo = (
-        '<img src="cid:itu-logo-beyaz.png" width="88" height="50" alt="İTÜ" style="display:block;border:0;width:88px;height:50px;">'
-        if with_logos else f'<div style="{SERIF}font-size:26px;color:#ffffff;">İTÜ</div>'
-    )
     signature_logo = (
         '<td valign="middle" style="padding-right:18px;"><img src="cid:itu-logo.png" width="96" height="54" alt="İTÜ" '
         'style="display:block;border:0;width:96px;height:54px;"></td>' if with_logos else ""
+    )
+    return f"""    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+      {signature_logo}
+      <td valign="middle" style="width:3px;background:{GOLD};font-size:0;line-height:0;">&nbsp;</td>
+      <td valign="middle" style="padding-left:16px;">
+        <div style="{SERIF}font-size:18px;line-height:24px;color:{NAVY};">{html.escape(signature.name)}</div>
+        <div style="{SANS}font-size:13px;line-height:20px;color:{MUTED};">{details}</div>
+        {number}
+        <div style="{SANS}font-size:13px;line-height:22px;margin-top:4px;">{links}</div>
+      </td>
+    </tr></table>"""
+
+
+def render_card(body: str, signature: Signature, *, with_logos: bool) -> str:
+    header_logo = (
+        '<img src="cid:itu-logo-beyaz.png" width="88" height="50" alt="İTÜ" style="display:block;border:0;width:88px;height:50px;">'
+        if with_logos else f'<div style="{SERIF}font-size:26px;color:#ffffff;">İTÜ</div>'
     )
     return f"""<!doctype html>
 <html lang="tr"><head><meta charset="utf-8"><meta name="color-scheme" content="light only">
@@ -220,16 +233,28 @@ def render_card(body: str, signature: Signature, *, with_logos: bool) -> str:
 {_paragraphs(body)}
   </td></tr>
   <tr><td style="background:{FOOT};border-top:1px solid {LINE};padding:22px 40px;">
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-      {signature_logo}
-      <td valign="middle" style="width:3px;background:{GOLD};font-size:0;line-height:0;">&nbsp;</td>
-      <td valign="middle" style="padding-left:16px;">
-        <div style="{SERIF}font-size:18px;line-height:24px;color:{NAVY};">{html.escape(signature.name)}</div>
-        <div style="{SANS}font-size:13px;line-height:20px;color:{MUTED};">{details}</div>
-        {number}
-        <div style="{SANS}font-size:13px;line-height:22px;margin-top:4px;">{links}</div>
-      </td>
-    </tr></table>
+{_signature_table(signature, with_logos=with_logos)}
   </td></tr>
 </table>
 </td></tr></table></body></html>"""
+
+
+def append_to_own_html(
+    body: str, markup: str | None, signature: Signature, state_dir: Path, *, session: requests.Session | None = None,
+) -> tuple[str, str | None, list[str]]:
+    """The signature for a mail that is not a card: under the text, and at the end of the sender's own HTML."""
+    text = f"{str(body or '').rstrip()}\n\n{signature.plain()}".lstrip()
+    if not markup:
+        return text, markup, []
+    try:
+        # The signature shows only the dark logo; the white one belongs to the card's header.
+        logos = [path for path in logo_paths(state_dir, session=session) if Path(path).name == "itu-logo.png"]
+    except SignatureError:
+        logos = []
+    block = (
+        f'<div style="background:{FOOT};border-top:1px solid {LINE};margin-top:24px;padding:22px 40px;">\n'
+        f"{_signature_table(signature, with_logos=bool(logos))}\n</div>\n"
+    )
+    closing = list(re.finditer(r"</body\s*>", markup, re.IGNORECASE))
+    at = closing[-1].start() if closing else len(markup)
+    return text, f"{markup[:at]}\n{block}{markup[at:]}", logos
