@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "itu-mcp",
   "displayName": "İTÜ",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "description": "Ask about your own İTÜ courses: deadlines, grades, attendance, schedule, registration, mail and the course archive. Runs locally. Unofficial.",
   "author": {
     "name": "yatuk",
