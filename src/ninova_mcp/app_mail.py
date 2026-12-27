@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from . import mail_search, mail_signature, mail_write
 from .mail_client import ItuMailClient
+from .tool_metadata.mail import COMPOSE_DESCRIPTIONS
 from .tool_modes import given_for_mode
 from .tool_params import publish_parameter_schema
 
@@ -24,15 +25,22 @@ class MailToolsMixin:
 
     def _formatted(
         self, formatted: bool, body: str, html: str | None, inline_images: list[str] | None,
+        signature: bool = False,
     ) -> tuple[str, str | None, list[str] | None]:
-        """With formatted=true the body goes into the İTÜ card with the OBS signature."""
-        if formatted is not True:
+        """formatted=true puts the body into the İTÜ card; signature=true only adds the OBS signature."""
+        if formatted is True and html:
+            raise mail_write.ItuMailError(
+                "Use either formatted or your own html, not both. "
+                "For your own html, leave formatted off and set signature=true."
+            )
+        if formatted is not True and signature is not True:
             return body, html, inline_images
-        if html:
-            raise mail_write.ItuMailError("Use either formatted or your own html, not both.")
-        signature = mail_signature.signature_from_obs(self.obs, mail_write.own_address(self.mail), self.state_dir)
-        text, card, logos = mail_signature.format_message(body, signature, self.state_dir)
-        return text, card, logos + list(inline_images or [])
+        signed = mail_signature.signature_from_obs(self.obs, mail_write.own_address(self.mail), self.state_dir)
+        if formatted is True:
+            text, markup, logos = mail_signature.format_message(body, signed, self.state_dir)
+        else:
+            text, markup, logos = mail_signature.append_to_own_html(body, html, signed, self.state_dir)
+        return text, markup, logos + list(inline_images or []) or None
 
     def mail_status(self) -> dict[str, Any]:
         """Check the read-only İTÜ Mail connection and inbox counts."""
@@ -170,15 +178,17 @@ class MailToolsMixin:
         html: str | None = None,
         inline_images: list[str] | None = None,
         formatted: bool = False,
+        signature: bool = False,
     ) -> dict[str, Any]:
         """Save a new message, reply or forward in the Drafts folder."""
         mail_write.require_writes_enabled()
-        body, html, inline_images = self._formatted(formatted, body, html, inline_images)
-        return mail_write.save_draft(self.mail, mail_write.compose(
+        body, html, inline_images = self._formatted(formatted, body, html, inline_images, signature)
+        out = mail_write.compose(
             self.mail, state_dir=self.state_dir, body=body, to=to, cc=cc, bcc=bcc, subject=subject,
             attachments=attachments, mode=mode, uid=uid, mailbox=mailbox, quote_original=quote_original,
             draft=True, html=html, inline_images=inline_images,
-        ))
+        )
+        return self._with_signed_html(mail_write.save_draft(self.mail, out), out, signature)
 
     def mail_send(
         self,
@@ -197,20 +207,23 @@ class MailToolsMixin:
         html: str | None = None,
         inline_images: list[str] | None = None,
         formatted: bool = False,
+        signature: bool = False,
     ) -> dict[str, Any]:
         """Preview, then send, a new message, reply or forward."""
         mail_write.require_writes_enabled()
-        body, html, inline_images = self._formatted(formatted, body, html, inline_images)
-        return mail_write.send(
-            self.mail,
-            mail_write.compose(
-                self.mail, state_dir=self.state_dir, body=body, to=to, cc=cc, bcc=bcc, subject=subject,
-                attachments=attachments, mode=mode, uid=uid, mailbox=mailbox, quote_original=quote_original,
-                html=html, inline_images=inline_images,
-            ),
-            confirm=confirm is True,
-            confirmation_code=confirmation_code,
+        body, html, inline_images = self._formatted(formatted, body, html, inline_images, signature)
+        out = mail_write.compose(
+            self.mail, state_dir=self.state_dir, body=body, to=to, cc=cc, bcc=bcc, subject=subject,
+            attachments=attachments, mode=mode, uid=uid, mailbox=mailbox, quote_original=quote_original,
+            html=html, inline_images=inline_images,
         )
+        result = mail_write.send(self.mail, out, confirm=confirm is True, confirmation_code=confirmation_code)
+        return self._with_signed_html(result, out, signature)
+
+    @staticmethod
+    def _with_signed_html(result: dict[str, Any], out: mail_write.Outgoing, signature: bool) -> dict[str, Any]:
+        """The caller wrote the HTML without the signature, so show it as it goes out."""
+        return {**result, "body_html": out.html} if signature is True and out.html else result
 
     def mail_update(
         self,
@@ -229,3 +242,16 @@ class MailToolsMixin:
 
 publish_parameter_schema(MailToolsMixin.mail_list, kind=MailListKind)
 publish_parameter_schema(MailToolsMixin.mail_read, mode=MailReadMode)
+
+try:
+    from pydantic import Field
+except ImportError:  # pragma: no cover - pydantic ships with the MCP SDK
+    pass
+else:
+    for _tool in (MailToolsMixin.mail_save_draft, MailToolsMixin.mail_send):
+        publish_parameter_schema(
+            _tool,
+            html=Annotated[str | None, Field(description=COMPOSE_DESCRIPTIONS["html"])],
+            formatted=Annotated[bool, Field(description=COMPOSE_DESCRIPTIONS["formatted"])],
+            signature=Annotated[bool, Field(description=COMPOSE_DESCRIPTIONS["signature"])],
+        )
