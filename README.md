@@ -159,6 +159,15 @@ Asistan komutu bulamazsa `itu-mcp` yerine tam yolunu yaz. Yolu Windows'ta `where
 
 **Web ve mobil:** claude.ai ve chatgpt.com yerel programlara bağlanamaz, kendi uzak sunucunu kurman gerekir. Anlatımı [docs/advanced.md](docs/advanced.md#remote-http-server-chatgpt--claudeai-custom-connectors) içinde.
 
+**Antigravity eklentisi:** hazır sorular ve hangi soruya hangi aracın baktığını anlatan beceriyle gelir. Önce `itu-mcp setup` ile hesabını kaydet, [uv](https://docs.astral.sh/uv/) kur, sonra:
+
+```bash
+git clone https://github.com/yatuk/itu-mcp.git
+agy plugin install itu-mcp/plugin/itu-mcp
+```
+
+`itu-mcp connect` zaten bağladıysa ikisinden yalnız birini kullan, yoksa her araç iki kez görünür: `agy mcp remove itu`.
+
 Listede olmayan bir asistan kullanıyorsan ve yerel (stdio) MCP sunucusu ekleyebiliyorsa, komut olarak `itu-mcp` yazman yeterli.
 
 ## Neler yapabilir?
@@ -247,6 +256,7 @@ Ayrıntılar: [docs/security.md](docs/security.md). Güvenlik açığı için [�
 | Ne olduğunu bilmiyorum | `itu-mcp doctor --online` |
 | `itu-mcp` komutu bulunamadı | `pipx ensurepath` çalıştır, yeni terminal aç |
 | OBS oturumu düştü | Kendisi bir kez yeniden giriş yapar. Yine olmazsa asistana "oturumu yenile" de, OBS'nin tarayıcıda açıldığına bak |
+| İTÜ girişte CAPTCHA ya da kod istiyor | Araç şifreyi tekrar tekrar göndermez ve bunu söyler. Ninova'yı tarayıcıda açıp ne istediğine bak, sonra asistana "oturumu yenile" de |
 | Giriş başarısız | Kullanıcı adını tam e-posta olarak yaz: `ad.soyad@itu.edu.tr` |
 | Asistan araçları görmüyor | Asistanı tamamen kapatıp aç, olmazsa komutun tam yolunu yaz |
 | Codex bağlı ama araçları görmüyor | Codex 0.163'te bu sorun var, 0.180 ile çalışıyor: `npm install -g @openai/codex@latest` |

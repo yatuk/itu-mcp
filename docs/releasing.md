@@ -5,9 +5,9 @@ PyPI upload is authenticated.
 
 ## Version bump
 
-A release changes the version in six places, in one commit (`chore: vX.Y.Z`):
+A release changes the version in seven places, in one commit (`chore: vX.Y.Z`):
 `pyproject.toml`, `src/ninova_mcp/server_info.py` (`SERVER_VERSION`), `server.json` (twice),
-`plugin/itu-mcp/.claude-plugin/plugin.json`, the version badge at the top of `README.md`
+`plugin/itu-mcp/.claude-plugin/plugin.json`, `plugin/itu-mcp/.antigravity-plugin/plugin.json`, the version badge at the top of `README.md`
 (`badge/s%C3%BCr%C3%BCm-vX.Y.Z` and `alt="Sürüm X.Y.Z"`) and the `## Yayınlanmamış` heading of
 `CHANGELOG.md`, which becomes `## vX.Y.Z`. The README badge is written by hand because a badge
 read from PyPI stays cached on GitHub for hours; `tests/test_release_pipeline.py` fails when it

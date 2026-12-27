@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "itu": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "itu-mcp[keyring]",
+        "itu-mcp"
+      ],
+      "timeoutSeconds": 120
+    }
+  }
+}

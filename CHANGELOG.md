@@ -1,5 +1,16 @@
 # Changelog
 
+## Yayınlanmamış
+
+### İyileştirmeler
+
+- İTÜ girişte CAPTCHA isterse şifre hiç gönderilmiyor. Şifreden sonra kod isterse şifre bir kez gönderiliyor ve bir saat
+  boyunca kendiliğinden tekrar denenmiyor. İkisinde de araç ne olduğunu açıkça söylüyor (`sign_in_challenge`). İTÜ şu an
+  ikisini de istemiyor
+- Antigravity eklentisi: sunucu, hazır sorular ve beceri tek pakette (`plugin/itu-mcp`)
+- Claude eklentisi şifreyi ortam değişkeni yerine anahtar zincirinden okuyor. Becerisi 2.0'dan beri kaldırılmış araç
+  adlarını söylüyordu, bugünkü araçlara göre yeniden yazıldı
+
 ## v2.4.0
 
 ### Düzeltmeler

@@ -2,7 +2,11 @@
   "mcpServers": {
     "itu": {
       "command": "uvx",
-      "args": ["itu-mcp"]
+      "args": [
+        "--from",
+        "itu-mcp[keyring]",
+        "itu-mcp"
+      ]
     }
   }
 }

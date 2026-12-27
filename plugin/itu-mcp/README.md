@@ -1,49 +1,58 @@
 # İTÜ MCP
 
-Ask Claude about your own Istanbul Technical University (İTÜ) courses and records: what is due this week, your grades and what your GPA would be with different results, your schedule and exams, which sections still have seats, what is left to graduate, and the history of any course. Unofficial and open source; not affiliated with İTÜ.
+Ask your assistant about your own Istanbul Technical University (İTÜ) courses and records: what changed since you last looked, what is due this week, your grades and what your GPA would be with different results, how many hours you can still miss, your schedule and exams, which sections still have seats, what is left to graduate, and the history of any course. Unofficial and open source; not affiliated with İTÜ.
+
+One folder, two plugins: Claude Code reads `.claude-plugin/` and `.mcp.json`, Antigravity reads `.antigravity-plugin/` and `mcp_config.json`. The skill is shared.
 
 ## What it contains
 
-- A local MCP server (`itu-mcp`, started with `uvx itu-mcp`) with more than 110 tools (90 on by default) for Ninova, OBS, the student Portal, the public course schedule, the course archive, the library catalog and campus services.
-- A skill that tells Claude which tool answers which kind of question.
+- A local MCP server (`itu-mcp`, started with `uvx`) with more than 110 tools (90 on by default) for Ninova, OBS, the student Portal, İTÜ mail, the public course schedule, the course archive and campus services.
+- A skill that tells the assistant which tool answers which kind of question. It is loaded only when a question is about İTÜ.
 
-The server is a local program, so the plugin works in Claude Code and in Cowork sessions that run on your computer. Chat on claude.ai does not start local servers.
+The server is a local program. Chat on claude.ai does not start local servers.
 
 ## Set it up
 
 1. Install [uv](https://docs.astral.sh/uv/) so that `uvx` is on your PATH.
-2. Give the server your own İTÜ account through environment variables before starting Claude:
+2. Store your İTÜ account in the operating system's keychain. Run this yourself in a terminal; never give the password to the assistant:
 
    ```bash
-   export NINOVA_USERNAME="your-itu-username"
-   export NINOVA_PASSWORD="your-itu-password"
+   uvx --from "itu-mcp[keyring]" itu-mcp setup
    ```
 
-   On Windows use `setx NINOVA_USERNAME "..."` and `setx NINOVA_PASSWORD "..."`, then open a new terminal. You can also keep them in a file and point `NINOVA_ENV_FILE` at it.
-3. Add the plugin:
+3. Add the plugin.
+
+   Claude Code:
 
    ```bash
    claude plugin marketplace add yatuk/itu-mcp
    claude plugin install itu-mcp@itu-mcp
    ```
 
-Tools that read only public pages (course schedule, archive, academic calendar, library) work without an account.
+   Antigravity:
+
+   ```bash
+   git clone https://github.com/yatuk/itu-mcp.git
+   agy plugin install itu-mcp/plugin/itu-mcp
+   ```
+
+If `itu-mcp connect` already added the server to the same assistant, keep only one of the two. With both, every tool is there twice: `claude mcp remove itu` or `agy mcp remove itu` removes the other one.
+
+Tools that read only public pages (course schedule, archive, academic calendar) work without an account.
 
 ## Use it
 
 Ask in Turkish or English, for example:
 
-- "Bu hafta teslimim var mı?"
+- "İTÜ'de son baktığımdan beri ne değişti?"
+- "Hangi derste kaç saat devamsızlık hakkım kaldı?"
 - "Bu dönem hepsinden BB alırsam genel ortalamam kaç olur?"
-- "MAT 210E'nin hangi şubelerinde yer var?"
 - "Which courses do I still need to graduate, and when are they offered?"
 
-Everything is read-only except two tools, uploading an assignment and saving a registration draft, and both ask you to confirm before anything is sent.
+Tools that change something (sending mail, uploading an assignment, registration drafts, contact details, Kovan files) show a preview first and ask you to confirm. Real course registration is off. The [security notes](https://github.com/yatuk/itu-mcp/blob/main/docs/security.md) list the settings that switch each of them off.
 
 ## Data
 
-The server runs on your computer. It sends your İTÜ username and password only to İTÜ's own login page, and reads İTÜ's sites with your session. It also reads two public datasets by course code, with no account data: the course archive at itu-ders.com and a community prerequisite dataset on GitHub. Session cookies, tracking state and downloaded files are stored locally under `~/.ninova_state`. Nothing is sent to the plugin's author and there is no telemetry. What the tools return is passed to Claude as part of your conversation.
+The server runs on your computer. It sends your İTÜ password only to İTÜ's own sign-in, Moodle and mail servers, and to Kovan if you turn that group on. It also reads public sources without any account data, such as the course archive at itu-ders.com. Session cookies, tracking state and downloaded files are stored locally under `~/.ninova_state`. Nothing is sent to the plugin's author and there is no telemetry. What the tools return is passed to your assistant as part of the conversation.
 
-Privacy policy: https://github.com/yatuk/itu-mcp#gizlilik-privacy-policy
-
-Source, full documentation and issue tracker: https://github.com/yatuk/itu-mcp
+Source, documentation and issues: https://github.com/yatuk/itu-mcp

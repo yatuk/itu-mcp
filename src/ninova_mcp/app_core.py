@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 import requests
 
-from .client import NinovaAuthError, NinovaClient, NinovaError, SsoRedirectLoopError
+from .client import NinovaAuthError, NinovaClient, NinovaError, SignInChallengeError, SsoRedirectLoopError
 from .credentials import credentials_available
 from .http_security import UnsafeUrlError
 from .obs_client import ObsClient, ObsError
@@ -71,6 +71,8 @@ class SessionToolsMixin:
                     return {"authenticated": True, "renewed": False, "session": self.client.session_info()}
                 if self.client.use_newer_session(mark) and self._session_works():
                     return {"authenticated": True, "renewed": True, "session": self.client.session_info()}
+            if force:
+                self.client.forget_challenge()
             session = self.client.login(force=True)
         except NinovaError as exc:
             return self._failed_refresh(exc)
@@ -95,6 +97,8 @@ class SessionToolsMixin:
         cause = exc.__cause__
         if isinstance(exc, SsoRedirectLoopError):
             code = "sso_redirect_loop"
+        elif isinstance(exc, SignInChallengeError):
+            code = "sign_in_challenge"
         elif isinstance(cause, requests.RequestException) and not isinstance(cause, UnsafeUrlError):
             code = "network_error"
         else:

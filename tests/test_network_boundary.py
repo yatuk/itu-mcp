@@ -18,7 +18,7 @@ from urllib.parse import urlparse
 import requests
 
 from ninova_mcp.archive_client import ItuArchiveClient, ItuArchiveError
-from ninova_mcp.client import NinovaAuthError, NinovaError
+from ninova_mcp.client import NinovaAuthError, NinovaError, SignInChallengeError
 from ninova_mcp.http_security import (
     UnsafeUrlError,
     request_target,
@@ -418,6 +418,33 @@ class LoginPinningTests(unittest.TestCase):
              ("GET", "ninova.itu.edu.tr"), ("GET", "ninova.itu.edu.tr")],
         )
         self.assertEqual(self.bodies_with_password(adapter), [SSO])
+
+    def test_a_captcha_on_the_form_stops_before_the_password(self) -> None:
+        page = (200, {"Content-Type": "text/html"}, LOGIN_FORM.replace(b"</form>", b'<div class="g-recaptcha"></div></form>'))
+        client, adapter = self.client({ENTRY: redirect(SSO), SSO: page})
+        with self.assertRaisesRegex(SignInChallengeError, "CAPTCHA.*password was not sent"):
+            client.login(force=True)
+        self.assertEqual(self.bodies_with_password(adapter), [])
+
+    def test_a_second_step_sends_the_password_once_until_the_user_asks_again(self) -> None:
+        code_page = "https://girisv3.itu.edu.tr/Dogrulama.aspx"
+
+        def sign_on(request: requests.PreparedRequest) -> Any:
+            return redirect(code_page) if request.method == "POST" else LOGIN_PAGE
+
+        code_form = (200, {"Content-Type": "text/html"}, b'<form><input type="text" name="ctl00$tbDogrulamaKodu"></form>')
+        client, adapter = self.client({ENTRY: redirect(SSO), SSO: sign_on, code_page: code_form})
+        for _ in range(3):
+            with self.assertRaisesRegex(SignInChallengeError, "second sign-in step.*sent once"):
+                client.renew_session(client.session_mark())
+        client.last_login_at = None
+        with self.assertRaises(SignInChallengeError):
+            client.ensure_logged_in()
+        self.assertEqual(self.bodies_with_password(adapter), [SSO])
+        client.forget_challenge()
+        with self.assertRaises(SignInChallengeError):
+            client.login(force=True)
+        self.assertEqual(self.bodies_with_password(adapter), [SSO, SSO])
 
     def test_login_form_on_any_other_host_gets_no_password(self) -> None:
         client, adapter = self.client({ENTRY: LOGIN_PAGE})

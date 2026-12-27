@@ -115,6 +115,14 @@ cookies of both hosts. A sign-in passes each page at most twice and the sign-on 
 `ITUGirisV3` is set without the `HttpOnly` and `Secure` attributes, so a script on an İTÜ page can
 read it. That is on İTÜ's side; this server never returns cookie values.
 
+### When the sign-on asks for a person
+
+If the İTÜ sign-on page shows a CAPTCHA, the password is not sent. If it asks for a code after the
+password, the password was sent once and no automatic sign-in follows for an hour, so a user is not
+sent one text message after another; `refresh_session(force=true)` tries again on request. The tools
+never try to answer or get around either. Only real page elements count, see
+`sign_in_challenge.py`. İTÜ asked for neither when this was written (December 2026).
+
 ### Sending mail
 
 The assistant that writes a mail also reads mail from strangers, and a message can try to

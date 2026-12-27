@@ -29,6 +29,7 @@ from .http_security import (
 )
 from .operator_settings import EXTRA_SSO_HOSTS_ENV, extra_sso_hosts
 from .parsing import clean_text, make_soup, normalize_lookup_text, normalize_url
+from .sign_in_challenge import Challenge, challenge_message, find_challenge
 from .session_store import (
     cookie_fingerprint,
     default_session_path,
@@ -63,6 +64,9 @@ SSO_LOGIN_HOST = "girisv3.itu.edu.tr"
 # the sign-on, girisv3/Login.aspx before and after its cookie check. A third
 # visit is a loop, even though the sign-on puts a new subSessionId in every hop.
 REDIRECT_REPEAT_LIMIT = 3
+# After the sign-on page asked for a CAPTCHA or a code, no automatic sign-in for
+# this long: each one could send the password, and a text message to the user.
+CHALLENGE_COOLDOWN_SECONDS = 3600.0
 # At most one automatic fresh login per this many seconds, see _safe_request.
 REDIRECT_RECOVERY_COOLDOWN_SECONDS = 300.0
 # Right after a sign-on Ninova's members page can refuse the new cookie for a
@@ -127,6 +131,22 @@ def _sleep(seconds: float) -> None:
     time.sleep(seconds)
 
 
+class SignInChallengeError(NinovaAuthError):
+    """The sign-on page wants a CAPTCHA or a code from a person."""
+
+    def __init__(self, challenge: Challenge, *, password_sent: bool) -> None:
+        super().__init__(challenge_message(challenge, password_sent=password_sent))
+        self.challenge = challenge
+        self.password_sent = password_sent
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        return _challenge_error, (self.challenge, self.password_sent)
+
+
+def _challenge_error(challenge: Challenge, password_sent: bool) -> SignInChallengeError:
+    return SignInChallengeError(challenge, password_sent=password_sent)
+
+
 @dataclass(slots=True)
 class NinovaCredentials:
     username: str
@@ -175,6 +195,8 @@ class NinovaClient:
         # Until this monotonic time a redirect loop fails at once instead of
         # starting another fresh login (see _safe_request).
         self._redirect_recovery_blocked_until = 0.0
+        self._challenge_until = 0.0
+        self._challenge_error: SignInChallengeError | None = None
         self._min_request_interval = _request_delay_seconds()
         self._throttle_lock = threading.Lock()
         self._last_request_at = 0.0
@@ -384,6 +406,18 @@ class NinovaClient:
                 return text[:300]
         return None
 
+    def _stop_at_challenge(self, html: str, *, password_sent: bool) -> None:
+        challenge = find_challenge(html)
+        if challenge is None:
+            return
+        self._challenge_until = time.monotonic() + CHALLENGE_COOLDOWN_SECONDS
+        raise SignInChallengeError(challenge, password_sent=password_sent)
+
+    def forget_challenge(self) -> None:
+        """Let the next sign-in try again; for a sign-in the user asked for."""
+        self._challenge_until = 0.0
+        self._challenge_error = None
+
     def _build_login_payload(self, login_html: str) -> dict[str, str]:
         soup = make_soup(login_html)
         payload: dict[str, str] = {}
@@ -502,6 +536,15 @@ class NinovaClient:
         ) from loop
 
     def _sign_in(self) -> dict[str, Any]:
+        if self._challenge_error is not None and time.monotonic() < self._challenge_until:
+            raise copy.copy(self._challenge_error)
+        try:
+            return self._submit_sign_in()
+        except SignInChallengeError as exc:
+            self._challenge_error = exc
+            raise
+
+    def _submit_sign_in(self) -> dict[str, Any]:
         ninova_flow = self._ninova_flow_hosts()
         self._throttle()
         response = self._safe_request(
@@ -523,6 +566,7 @@ class NinovaClient:
                 )
             return self._finish_sign_in("existing-session")
 
+        self._stop_at_challenge(html, password_sent=False)
         payload = self._build_login_payload(html)
         if "ctl00$ContentPlaceHolder1$tbUserName" not in payload and "ContentPlaceHolder1_tbUserName" not in html:
             raise NinovaAuthError(
@@ -549,6 +593,9 @@ class NinovaClient:
         except SsoRedirectLoopError as exc:
             return self._finish_after_loop(exc)
         login_html = self._decode_response(login_response)
+        if urlparse(login_response.url).hostname == SSO_LOGIN_HOST:
+            # Still on the sign-on host, perhaps on a page of its own for the code.
+            self._stop_at_challenge(login_html, password_sent=True)
         if self._looks_like_login_page(login_response, html=login_html):
             error = self._extract_login_error(login_html)
             if self._playwright_allowed():

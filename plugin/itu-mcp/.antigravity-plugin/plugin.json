@@ -1,0 +1,27 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "itu-mcp",
+  "displayName": "İTÜ",
+  "version": "2.4.0",
+  "description": "Ask about your own İTÜ courses: deadlines, grades, attendance, schedule, registration, mail and the course archive. Runs locally. Unofficial.",
+  "author": {
+    "name": "yatuk",
+    "url": "https://github.com/yatuk"
+  },
+  "homepage": "https://github.com/yatuk/itu-mcp",
+  "repository": "https://github.com/yatuk/itu-mcp",
+  "license": "MIT",
+  "keywords": [
+    "itu",
+    "ninova",
+    "obs",
+    "student",
+    "university"
+  ],
+  "logo": "assets/logo.png",
+  "suggestedPrompts": [
+    "İTÜ'de son baktığımdan beri ne değişti?",
+    "Bu hafta hangi teslim, sınav ve quizlerim var?",
+    "Hangi derste kaç saat devamsızlık hakkım kaldı?"
+  ]
+}
