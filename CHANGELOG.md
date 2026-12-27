@@ -1,6 +1,6 @@
 # Changelog
 
-## Yayınlanmamış
+## v2.4.0
 
 ### Düzeltmeler
 
@@ -36,6 +36,7 @@
 - Mail araçlarında `signature=true`: kendi HTML'ine OBS imzası ekliyor. `formatted` ile `html` birlikte kullanılamaz,
   bu artık araç açıklamasında da yazıyor
 - `enable_toolset` araçlar görünmezse ayara yazılacak satırı veriyor (`persistent_setting`)
+- `examples/` dosyalarında artık şifre alanı yok; şifre `itu-mcp setup` ile anahtar zincirinde duruyor
 
 ## v2.3.0
 
