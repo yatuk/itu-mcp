@@ -352,7 +352,9 @@ own routes such as `/Sinif/<id>.<id>/Notlar`, `/MesajPanosu`, `/Yoklama`, and
 - `mail_list(kind="sent")` — list saved sent-message headers and UIDs from the server's sent folder.
 - `mail_read(mode="message")` — read one bounded text body and attachment metadata with `BODY.PEEK`.
 - `mail_get_attachment` — inspect one size-limited PDF, JPEG, or PNG attachment in memory.
-- `refresh_session` — force a new login with the configured credentials.
+- `refresh_session(force=false)` — test the session and sign in only when it is dead; `force=true` always
+  signs in. A failure is a result with `error_code`, `retry_after_seconds` and `old_session_still_valid`;
+  the old session is kept until a new one works.
 - `get_dashboard` — read `/Kampus1` and summarize sections, recent items, and courses.
 - `list_courses` — return the discovered courses from the dashboard (TTL-cached; `refresh` bypasses cache).
 - `get_course(section="announcements")` — announcements for a course (code, title, path, or URL).
@@ -372,11 +374,13 @@ own routes such as `/Sinif/<id>.<id>/Notlar`, `/MesajPanosu`, `/Yoklama`, and
 - `get_dashboard_feed(kind="announcements")` — announcements from `/Kampus?1/Duyurular`.
 - `get_dashboard_feed(kind="assignments")` — assignments from `/Kampus?1/Odevler` (`include_details` default true).
 - `sync_all_courses` — snapshot every visible course and detect changes (`include_assignment_details` default false for speed).
-- `get_updates`: recently detected changes from the local tracking state. `summary=true`
+- `get_updates`: recently detected changes from the local tracking state, 30 by default. A change
+  carries only the fields that differ. `summary=true`
   returns `change_summary` (a headline and short Turkish lines grouped by course) instead of
   the raw records; `since` takes an ISO date. `sync_all_courses` returns the same summary
   for the changes it just found.
-- `get_upcoming_deadlines` — upcoming assignment deadlines from the tracking state. Courses whose
+- `get_upcoming_deadlines` — upcoming assignment deadlines with their accepted file types. Reads Ninova
+  again (announcements, assignments, grades and files) when the stored data is over 30 minutes old. Courses whose
   stored class info names an older term than the newest tracked course (old internship classes)
   are left out and listed in `excluded_past_term_courses`; `include_past_terms=true` keeps them.
   `sync_all_courses` skips rereading those courses the same way (`skipped_past_term_courses`).
@@ -393,12 +397,17 @@ own routes such as `/Sinif/<id>.<id>/Notlar`, `/MesajPanosu`, `/Yoklama`, and
   ("... başlıklı duyuruyu düzenledi"): the announcement is then read in full and diffed with the
   full text stored at its previous edit; the first time, the result has a `note` and no diff.
   This needs the `mail` group), changed deadlines (`previous_due` -> `due`), newly
-  entered attendance, new assignments and new Turnitin digital receipts (from mail headers only).
+  entered attendance, new and edited assignments with their accepted file types, new class files and
+  new Turnitin digital receipts (from mail headers only).
   The current summary follows. Each source is read on its own; `sources` gives `ok`, `partial`,
   `error`, `skipped` (no registered FIZ course, so the physics pool is not read) or
   `switched_off` per source. The headline names the sources that failed or were read in part. A failing
   source keeps its previous snapshot entries and its own window (`last_read_at`), so what arrived
   while it was failing is reported by the next digest that can read it.
+  Ninova is read again when the stored data is over 30 minutes old or when Ninova mailed about a
+  course since; `refresh=true` always does. Sources are read in parallel and the answer comes after
+  40 seconds at most: a source that is not finished says `timeout`. What the digests of the last hour
+  reported is repeated in `earlier_changes`, for a client that timed out before the answer came.
   The first call stores a baseline only. The snapshot is `<state>/digest-state.json`, written
   owner-only. Not served on the remote HTTP transport, since it reads mail.
 - `search_content(query, course, kinds, limit, offset)`: search the local index of content
@@ -562,6 +571,9 @@ files, key files and executables cannot be attached.
 Both writing tools take `html` for a formatted version next to the plain text, and
 `inline_images` for PNG, JPEG or GIF files shown with `src="cid:<file name>"`. Images placed
 in the mail this way are not blocked by the recipient's mail program, unlike linked ones.
+
+For your own `html`, `signature=true` appends the OBS signature. It cannot be combined with
+`formatted=true`, which already has it.
 
 `formatted=true` does this for you: the text goes into a card with the İTÜ logo and a
 signature built from your OBS record (name, department, student number, İTÜ address). The

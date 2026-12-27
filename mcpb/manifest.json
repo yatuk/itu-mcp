@@ -67,7 +67,7 @@
     },
     {
       "name": "refresh_session",
-      "description": "Force a new login with NINOVA_USERNAME and NINOVA_PASSWORD."
+      "description": "Test the session and sign in again only when it is dead."
     },
     {
       "name": "get_dashboard",

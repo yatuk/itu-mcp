@@ -304,7 +304,7 @@ class UpgradeTests(FreshnessCase):
             del entry["full_synced_at"]
             for item in entry["snapshot"]["overview"]["assignments"]:
                 for key in ("description", "source_files", "required_files"):
-                    del item[key]
+                    item.pop(key, None)
         save_tracking_state(self.app.tracking_state_path, state)
         self.assertEqual(self.app.get_updates()["status"], "ok")
         path = digest.digest_state_path(self.app.state_dir)

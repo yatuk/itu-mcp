@@ -8,6 +8,34 @@
   yalnızca başını gösteriyor. Artık Ninova'nın attığı "duyuruyu düzenledi" maili de okunuyor, duyurunun tam metni
   açılıp bir önceki düzenlemedeki metinle karşılaştırılıyor. İlk seferde fark gösterilemiyor, sonraki
   düzenlemelerde değişen satırlar geliyor. `mail` grubu açıkken çalışır
+- `get_digest` saatler önceki Ninova verisine bakıp "değişiklik yok" diyebiliyordu. Artık veri 30 dakikadan eskiyse
+  ya da Ninova o arada bir dersle ilgili mail attıysa Ninova'yı yeniden okuyor. Okuyamazsa bunu ve eldeki verinin
+  yaşını başlıkta söylüyor. `get_upcoming_deadlines` ve `get_week_overview` da aynı şekilde
+- Ninova girişi bazen "Redirect loop" hatasıyla kesiliyor, çalışan oturum da siliniyordu. Ninova yeni oturumu birkaç
+  saniye tanımayabiliyor; artık şifre tekrar gönderilmeden kısa süre bekleniyor. Yeni giriş çalışmadan eski oturum
+  silinmiyor. Aynı anda açık birkaç itu-mcp birbirinin oturum dosyasını ezmiyor
+- `refresh_session` önce oturumu deniyor, çalışıyorsa giriş yapmıyor; `force=true` her zaman giriş yapıyor. Hata
+  mesajlarında tek kullanımlık oturum kodları görünmüyor
+- Şifresi anahtar zincirinde duranlarda fizik havuzu "NINOVA_USERNAME is not set" hatası veriyordu
+- Ninova okunamazken devamsızlık sınırı olduğundan düşük hesaplanıyordu. Artık son bilinen dönem toplamı kullanılıyor,
+  o da yoksa sayı yerine "hesaplanamadı" yazıyor
+- Ödev listesi kesilince en yeni ödevler kayboluyordu. Artık teslimi açık olanlar önce geliyor, `total_count` ve
+  `truncated` alanları var
+- `compact=true` ödevlerin kabul ettiği dosya türlerini atıyordu. Artık duruyor, atılan alanlar `omitted_fields` içinde
+- Moodle boşta kalan bağlantıyı kapattığında takvim okunamıyordu; okuma bir kez tekrar deneniyor
+- OBS'de akademik durum kaydı yoksa mezuniyet aracı bunu açıkça söylüyor
+
+### İyileştirmeler
+
+- `get_digest` kaynakları paralel okuyor: Ninova'yı yenilerken yaklaşık 11, veri tazeyken 7 saniye (önce 25). 40 saniyede
+  bitmeyen kaynak "timeout" oluyor, diğerleri yine geliyor
+- Özette yeni dosyalar (`new_files`), düzenlenen ödevler (`edited_assignments`) ve ödevlerin kabul ettiği dosya türleri var
+- Son bir saatte bildirilenler `earlier_changes` ile tekrar geliyor; cevap istemcide zaman aşımına uğrarsa haber kaybolmuyor
+- Özet ve teslim araçları "yalnız okur" diye işaretli; Codex ve Antigravity bunlar için onay istemiyor
+- `get_updates` yalnızca değişen alanları döndürüyor ve varsayılan 30 kayıt: yaklaşık 26 bin yerine 5 bin token
+- Mail araçlarında `signature=true`: kendi HTML'ine OBS imzası ekliyor. `formatted` ile `html` birlikte kullanılamaz,
+  bu artık araç açıklamasında da yazıyor
+- `enable_toolset` araçlar görünmezse ayara yazılacak satırı veriyor (`persistent_setting`)
 
 ## v2.3.0
 

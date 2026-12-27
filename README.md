@@ -249,6 +249,7 @@ Ayrıntılar: [docs/security.md](docs/security.md). Güvenlik açığı için [�
 | OBS oturumu düştü | Kendisi bir kez yeniden giriş yapar. Yine olmazsa asistana "oturumu yenile" de, OBS'nin tarayıcıda açıldığına bak |
 | Giriş başarısız | Kullanıcı adını tam e-posta olarak yaz: `ad.soyad@itu.edu.tr` |
 | Asistan araçları görmüyor | Asistanı tamamen kapatıp aç, olmazsa komutun tam yolunu yaz |
+| Codex bağlı ama araçları görmüyor | Codex 0.163'te bu sorun var, 0.180 ile çalışıyor: `npm install -g @openai/codex@latest` |
 
 Çözülmezse [sorun kaydı aç](https://github.com/yatuk/itu-mcp/issues). Şifreni ve öğrenci numaranı yazma.
 
